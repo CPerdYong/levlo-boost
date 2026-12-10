@@ -1,12 +1,129 @@
 # Levlo Boost
 
-Levlo 系列的游戏启动器（Levlo Boost · Levlo Screen · Levlo Connect）。品牌口号：**Level up your setup**。
+**English** · [中文](#中文)
 
-PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面快捷方式里的游戏整合到同一个界面。启动游戏前，它会先帮电脑“刷新”一遍，让游戏跑得更顺。
+A PS5-style game launcher for Windows, part of the Levlo family (Levlo Boost · Levlo Screen · Levlo Connect). Motto: **Level up your setup**.
 
-界面语言：**English、Bahasa Melayu、中文**（默认跟随 Windows 显示语言，可在 设置 → 语言 里切换）。
+It brings your Steam, Epic, HoYoPlay, Wuthering Waves and shortcut games into one screen, and gives your PC a quick "refresh" before each game so it runs smoother.
 
-## 功能
+App languages: **English, Bahasa Melayu, 中文**. It follows your Windows display language by default; you can change it in Settings → Language.
+
+## English
+
+### Download
+
+Get the latest version from [Releases](https://github.com/CPerdYong/levlo-boost/releases). The app isn't code-signed yet, so Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**.
+
+### Features
+
+**All your games in one place**
+- **Steam**: reads every Steam library folder, with cover, background and logo art (local cache first, then the Steam CDN)
+- **Epic Games**: reads the Epic launcher's install manifests
+- **HoYoPlay / official launchers**: Genshin Impact, Honkai: Star Rail, Zenless Zone Zero, Honkai Impact 3rd, Wuthering Waves (found in common install folders and the Windows uninstall list)
+- **Desktop and Start menu shortcuts**: shortcuts that point into game folders are picked up automatically; you can also tick them by hand with **+ → Pick from desktop shortcuts**
+- **Add manually**: any `.exe`, `.lnk` or `.url`
+- A game found by more than one source shows up only once
+
+**Before each game** (every step can be switched off in Settings, and any game can skip optimisation)
+1. Close background apps (off by default): closes apps from your list, such as OneDrive or Teams, and reopens them when the game ends. System processes, game platforms and GPU drivers are never closed. Turning on force-close shows a warning first, because unsaved work in those apps is lost
+2. High-performance power: switches to the High or Ultimate performance plan plus the Windows 11 "Best performance" power mode. Your original setting is saved to disk first, so it comes back even if the app or the PC crashes
+3. Clear standby memory (needs admin). "Trim background apps' memory" is a separate option, off by default, and only touches background apps
+4. Clean temp files (off by default): only items older than 24 hours; a folder with anything newer inside (such as a running installer) is left alone
+5. Flush DNS
+6. Use the dedicated GPU: writes a Windows graphics setting so dual-GPU laptops don't run games on integrated graphics. One click in Settings undoes it
+
+**Live performance while you play**
+- Six cards in the launch panel: CPU, GPU usage, GPU temperature and power, RAM, VRAM, and the game's own memory and CPU, each with a 3-minute graph
+- **In-game overlay**: the same numbers in a corner of the screen, always on top, and clicks pass through it. Pick any corner; `Ctrl+Shift+H` turns it on or off (you can change or disable the shortcut). Visible in borderless and windowed games; in exclusive fullscreen Windows doesn't let any window cover the game
+- A summary when the game ends: average CPU and GPU, peak GPU temperature, peak game memory. Copy it or save it as an image to share
+- GPU temperature, power and VRAM need an NVIDIA GPU (read from the driver's own nvidia-smi); other GPUs show usage only
+- Light: CPU and RAM are measured by the app itself, and a session adds only one or two small background processes, which stop as soon as the game ends
+
+**Themes**: Levlo Night, Violet, Deep Teal, Ember, Pure Black OLED and Daylight (light), in Settings → Appearance. They apply straight away
+
+**Game sessions**
+- The game process is detected automatically. When the game exits, **your original power plan is restored** and the playtime is added up
+- Levlo Boost minimises while you play. In Settings → Window you choose what the close button does: Quit or Keep in tray. With Quit, it asks first if a game is still running
+- If the game can't be detected (some anti-cheat games), Levlo Boost shows a notification and keeps looking in the background. After 3 hours (you can change this) it asks "Still playing?" and ends the session by itself if nobody answers within 15 minutes. You can also press **End session and restore settings** at any time
+
+**Controls**
+- Keyboard: ← → to choose a game, Enter to play, start typing to search
+- Controller: D-pad or left stick to choose, A to play, B to go back, Start for Settings (any connected controller works)
+- A game's **···** menu: rename, change cover or background, open its folder, hide the game
+
+### What's new in 0.5.0 (fixes from the Levlo Boost bug tracker)
+
+- Crash protection: the original power plan is saved first and restored the next time the app opens after a crash
+- Undetected games: a notification, a background search, and a "Still playing?" question after a set time
+- Stricter game-folder matching: `D:\Games\Foo` no longer matches `D:\Games\FooBar`, and Desktop, Downloads and similar folders never count as game folders
+- PowerShell no longer writes temp scripts or uses `-ExecutionPolicy Bypass`; the memory-cleanup code is only compiled when it actually runs
+- English, Malay and Chinese interface; buttons and game cards have accessible names
+- Apps closed before a game reopen afterwards; safer temp cleanup; memory trimming is optional and only touches background apps
+- Changeable overlay shortcut; choice of close-button behaviour; undo for GPU settings; a warning before force-close
+- Rescanning the library no longer freezes the window (async with a cache); non-NVIDIA GPU data is read every 6 seconds instead of 2
+- Designed placeholder covers for games without art (such as Epic); shareable session summary; a "Type to search" hint; any connected controller works
+
+### Build it yourself (Windows)
+
+You need [Node.js](https://nodejs.org) 18 or later.
+
+```bash
+npm install
+npm run dev        # run in development mode
+npm run dist       # build the installer + portable .exe into dist/
+```
+
+> Use the built version and press **Restart as administrator** in Settings, so clearing standby memory and closing apps that run as admin work fully. Everything else works without admin.
+
+### Project structure
+
+```
+src/main/
+  index.js          window, tray, in-game overlay, IPC, local image protocol
+  sys.js            command / PowerShell helpers (scripts go through stdin, no temp files)
+  dirs.js           is a process inside a game folder? (skips Desktop, Downloads and similar)
+  metrics.js        live performance data while a game runs
+  library.js        merging, de-duplicating and your edits (names, covers, hidden, playtime)
+  optimizer.js      the steps before a game, and restoring afterwards
+  session.js        launch → detect the process → wait for exit → restore
+  scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
+src/shared/         used by both sides: i18n.js + locales/ (en / ms / zh language files)
+src/preload/        the safe API the interface uses
+src/renderer/       React interface (App.jsx / Settings.jsx / components.jsx / metrics.jsx)
+  src/brand.jsx     the Levlo mark (L with an arrow + EV) and the XP bar
+  src/themes.js     interface themes
+```
+
+Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and `state.json` for crash protection and the GPU-setting record). Upgrading from Levlo Play or FlowPlay moves your library and settings over the first time it opens.
+
+### Adding more known games
+
+Add a line to `KNOWN_GAMES` in `src/main/scanners/hoyo.js` with the game's name and its program file name.
+
+### Safety and privacy
+
+- **No data is collected**: no analytics, no account, no auto-update. The only network use is loading game covers from Steam's image servers.
+- **Drivers and game files are never changed.** The only system changes are: the power plan (restored when the game ends), the "high-performance GPU" entry in Windows graphics settings (undo in Settings), clearing memory and the DNS cache, and, only if you turn them on, closing apps from your list and deleting temp files older than 24 hours.
+- PowerShell scripts are passed to `powershell -Command -` through stdin: no temp .ps1 files and no `-ExecutionPolicy Bypass`.
+- The first launch explains every step, and each one can be turned off in Settings.
+
+### License
+
+MIT, see [LICENSE](LICENSE).
+
+The display font [Bungee](https://github.com/djrrb/Bungee), which the Levlo mark is also based on, is used under the SIL Open Font License 1.1; see `resources/licenses/Bungee-OFL.txt`.
+
+---
+
+## 中文
+
+### 下载
+
+在 [Releases](https://github.com/CPerdYong/levlo-boost/releases) 下载最新版本。安装包还没有数字签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**。
+
+### 功能
+
+PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面快捷方式里的游戏整合到同一个界面。启动游戏前，它会先帮电脑“刷新”一遍，让游戏跑得更顺。界面语言：English、Bahasa Melayu、中文（默认跟随 Windows 显示语言，可在 设置 → 语言 里切换）。
 
 **自动整合游戏**
 - **Steam**：读取所有 Steam 库文件夹，自动带封面、背景大图和 Logo（先用本地缓存，没有再从 Steam CDN 下载）
@@ -24,14 +141,14 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 5. 刷新 DNS
 6. 强制使用独立显卡：写入 Windows“图形设置”，双显卡笔记本上游戏不会跑在核显上。设置里可以一键撤销
 
-**游戏中的实时性能数据**（0.4.0 新增）
+**游戏中的实时性能数据**
 - 游戏运行时，启动面板显示 6 张大卡片：CPU、显卡占用、显卡温度和功耗、内存、显存、游戏本身占用的内存和 CPU，带最近 3 分钟的曲线
 - **游戏内小窗**：屏幕角落置顶显示同样的数字，鼠标可以穿透，不影响操作；位置可选四个角，`Ctrl+Shift+H` 随时开关（快捷键可以改，也可以关掉）。无边框 / 窗口化模式的游戏中可见（独占全屏时 Windows 不允许其他窗口盖在游戏上）
 - 游戏结束后显示本次概况：平均 CPU / GPU、显卡最高温度、游戏最高内存；可以“复制为图片”或“保存图片”分享
 - 显卡温度、功耗和显存需要 NVIDIA 显卡（读取驱动自带的 nvidia-smi）；其他显卡只显示占用率
 - 很轻量：CPU 和内存直接由程序计算，整个会话只多 1~2 个后台小进程，游戏结束立即关闭
 
-**主题**（0.4.0 新增）：Levlo 夜色、星紫、深海青、余烬橙、纯黑 OLED、白昼（浅色），在 设置 → 外观 里切换，马上生效
+**主题**：Levlo 夜色、星紫、深海青、余烬橙、纯黑 OLED、白昼（浅色），在 设置 → 外观 里切换，马上生效
 
 **游戏会话**
 - 自动检测游戏进程。游戏退出后**自动恢复原来的电源计划**，并累计游玩时长
@@ -43,7 +160,7 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 - 手柄：方向键或左摇杆选择，A 启动，B 返回，Start 打开设置（任何一个已连接的手柄都可以）
 - 游戏的「···」菜单：改名、换封面或背景、打开所在文件夹、隐藏游戏
 
-## 0.5.0 更新（按 Levlo Boost bug tracker 修复）
+### 0.5.0 更新（按 Levlo Boost bug tracker 修复）
 
 - 崩溃保护：原来的电源计划先存盘，程序或电脑崩溃后下次打开自动恢复
 - 检测不到游戏时会通知、继续寻找，并在设定时间后问“还在玩吗？”
@@ -55,7 +172,7 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 - 扫描游戏库不再卡住界面（异步 + 缓存）；GPU 数据（非 NVIDIA）改为每 6 秒读一次
 - Epic 等没有封面的游戏有设计过的占位封面；会话概况可以分享为图片；“直接打字即可搜索”提示；支持任何已连接的手柄
 
-## 运行（Windows）
+### 自己打包（Windows）
 
 需要先安装 [Node.js](https://nodejs.org) 18 或以上版本。
 
@@ -67,7 +184,7 @@ npm run dist       # 打包成安装版 + 便携版 .exe，输出到 dist/
 
 > 建议用打包版，并在设置里点「以管理员身份重启」，这样清空待机内存、结束以管理员身份运行的程序这两项才能完全生效。不用管理员也能用，只是这两项效果会打折扣。
 
-## 结构
+### 结构
 
 ```
 src/main/
@@ -79,7 +196,7 @@ src/main/
   optimizer.js      启动前优化 + 恢复
   session.js        启动 → 检测进程 → 等待退出 → 恢复
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
-src/shared/          主进程和界面共用：i18n.js + locales/（en / ms / zh 语言文件）
+src/shared/         主进程和界面共用：i18n.js + locales/（en / ms / zh 语言文件）
 src/preload/        给界面用的安全 API
 src/renderer/       React 界面（App.jsx / Settings.jsx / components.jsx / metrics.jsx）
   src/brand.jsx     Levlo 标志（L 形箭头 + EV）和 XP 条
@@ -88,21 +205,19 @@ src/renderer/       React 界面（App.jsx / Settings.jsx / components.jsx / met
 
 数据保存在 `%APPDATA%\Levlo Boost\`（`settings.json`、`library.json`、`state.json`：崩溃保护和显卡设置记录）。从旧版 Levlo Play / FlowPlay 升级时，第一次打开会自动把游戏库和设置搬过来。
 
-## 想加更多“已知游戏”
+### 想加更多“已知游戏”
 
 在 `src/main/scanners/hoyo.js` 的 `KNOWN_GAMES` 里加一行就行，写上游戏名和主程序文件名。
 
-## 安全与隐私
+### 安全与隐私
 
 - **不收集任何数据**，没有统计、没有账号、没有自动更新。唯一的联网行为是从 Steam 的图片服务器加载游戏封面。
-- **不修改驱动和游戏文件**。会做的系统改动只有：电源计划（游戏结束后自动恢复）、Windows 图形设置里的“高性能显卡”记录（可在设置里撤销）、清理内存/DNS 缓存，以及（如果你打开）关闭清单里的程序、删除 24 小时前的临时文件。
-- PowerShell 脚本通过标准输入传给 `powershell -Command -`，不写临时 .ps1、不用 `-ExecutionPolicy Bypass`。安装包还没有代码签名，Windows SmartScreen 第一次可能会提示“未知发布者”。
+- **不修改驱动和游戏文件**。会做的系统改动只有：电源计划（游戏结束后自动恢复）、Windows 图形设置里的“高性能显卡”记录（可在设置里撤销）、清理内存 / DNS 缓存，以及（如果你打开）关闭清单里的程序、删除 24 小时前的临时文件。
+- PowerShell 脚本通过标准输入传给 `powershell -Command -`，不写临时 .ps1、不用 `-ExecutionPolicy Bypass`。
 - 第一次打开会弹出说明，每一项都能在设置里关掉。
-- 撤销独立显卡设置：Windows 设置 → 系统 → 显示 → 图形，删掉对应的游戏即可。
-- 安装包没有数字签名，第一次运行时 Windows 可能提示“已保护你的电脑”，点“更多信息 → 仍要运行”。
 
-## 许可证
+### 许可证
 
-MIT，见 LICENSE。
+MIT，见 [LICENSE](LICENSE)。
 
 界面里的标题字体 [Bungee](https://github.com/djrrb/Bungee)（Levlo 标志也取自它）使用 SIL Open Font License 1.1，许可证见 `resources/licenses/Bungee-OFL.txt`。
