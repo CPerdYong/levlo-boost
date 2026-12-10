@@ -1,0 +1,593 @@
+import {
+  app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Tray, Menu, nativeImage, screen, globalShortcut, Notification, clipboard
+} from 'electron'
+import path from 'path'
+import fs from 'fs'
+import { pathToFileURL } from 'url'
+import { settingsStore, stateStore } from './store.js'
+import { scanAll, decorate, cachedGames, addManualFromPath, patchMeta, removeGame, findGame } from './library.js'
+import { listDesktopShortcuts } from './scanners/shortcuts.js'
+import { normPath, findExesDetailed, exeBase } from './scanners/util.js'
+import { findGameExes } from './exefinder.js'
+import { startSession, endSession, getSession, keepPlaying, recoverStaleSession } from './session.js'
+import { topProcesses, isProtected, listGpuEntries, undoGpuPreference } from './optimizer.js'
+import { resolveLang, translate, translateMsg } from '../shared/i18n.js'
+import { isAdmin, isWin, ps, psValue } from './sys.js'
+import { metrics } from './metrics.js'
+
+// 只允许运行一个 Levlo Boost：第二个实例立即退出（app.exit 不会再往下执行任何初始化，也不会多出一个托盘图标）
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) app.exit(0)
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'levlo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+])
+
+// 从旧名字 Levlo Play / FlowPlay 升级：第一次打开时把游戏库和设置搬过来（先找最新的）
+function migrateOldData() {
+  try {
+    const dest = app.getPath('userData')
+    for (const old of ['Levlo Play', 'levlo-play', 'FlowPlay', 'flowplay']) {
+      const src = path.join(app.getPath('appData'), old)
+      if (!fs.existsSync(src) || path.resolve(src) === path.resolve(dest)) continue
+      fs.mkdirSync(dest, { recursive: true })
+      for (const f of ['settings.json', 'library.json']) {
+        const a = path.join(src, f), b = path.join(dest, f)
+        if (fs.existsSync(a) && !fs.existsSync(b)) fs.copyFileSync(a, b)
+      }
+    }
+  } catch {}
+}
+if (gotLock) migrateOldData()
+
+let win = null
+let hud = null
+let tray = null
+let quitting = false
+let trayNoticeShown = false
+
+// ---------- 语言 ----------
+const lang = () => resolveLang(settingsStore.get().language, app.getLocale())
+const t = (k, p) => translate(lang(), k, p)
+const tm = (m) => translateMsg(lang(), m)
+
+function notify(title, body, onClick) {
+  try {
+    if (!Notification.isSupported()) return
+    const ic = iconPath()
+    const n = new Notification({ title, body, icon: ic ? nativeImage.createFromPath(ic) : undefined })
+    n.on('click', () => {
+      showWindow()
+      onClick?.()
+    })
+    n.show()
+  } catch {}
+}
+
+// ---------- 游戏内小窗快捷键：可以改，也可以关掉（只在游戏会话进行中注册） ----------
+export const DEFAULT_HUD_KEY = 'CommandOrControl+Shift+H'
+const KEY_RE = /^((CommandOrControl|Control|Alt|Shift)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4]))$|^F([1-9]|1[0-9]|2[0-4])$/
+const validKey = (k) => typeof k === 'string' && KEY_RE.test(k)
+let registeredKey = null
+
+function hudKey(st = settingsStore.get()) {
+  const k = st.hud?.shortcut
+  if (k === '' || k === null) return ''
+  return validKey(k) ? k : DEFAULT_HUD_KEY
+}
+/** 显示给用户看的样子：CommandOrControl+Shift+H → Ctrl+Shift+H */
+const keyLabel = (k) => (k || '').replace('CommandOrControl', 'Ctrl').replace('Control', 'Ctrl')
+
+function registerHudKey() {
+  const k = hudKey()
+  if (registeredKey === k) return true
+  unregisterHudKey()
+  if (!k) return true
+  try {
+    if (globalShortcut.register(k, () => toggleHud())) {
+      registeredKey = k
+      return true
+    }
+  } catch {}
+  return false
+}
+function unregisterHudKey() {
+  if (!registeredKey) return
+  try {
+    globalShortcut.unregister(registeredKey)
+  } catch {}
+  registeredKey = null
+}
+
+if (gotLock) app.on('second-instance', () => showWindow())
+
+function resPath(name) {
+  const candidates = [path.join(process.resourcesPath || '', name), path.join(app.getAppPath(), 'resources', name)]
+  return candidates.find((p) => fs.existsSync(p))
+}
+const iconPath = () => resPath('icon.png')
+
+function showWindow() {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+function send(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+function loadRenderer(w, hash) {
+  if (process.env.ELECTRON_RENDERER_URL) w.loadURL(process.env.ELECTRON_RENDERER_URL + (hash ? `#${hash}` : ''))
+  else w.loadFile(path.join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined)
+}
+
+function lockDown(w) {
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  w.webContents.on('will-navigate', (e, url) => {
+    const dev = process.env.ELECTRON_RENDERER_URL
+    if (!(dev && url.startsWith(dev))) e.preventDefault()
+  })
+}
+
+// ---------- 游戏内小窗（HUD）：置顶、透明、鼠标可穿透，只显示数字 ----------
+const HUD_SIZE = { width: 252, height: 196 }
+
+function positionHud() {
+  if (!hud || hud.isDestroyed()) return
+  const pos = settingsStore.get().hud?.position || 'top-right'
+  const { workArea } = screen.getPrimaryDisplay()
+  const m = 14
+  const x = pos.endsWith('left') ? workArea.x + m : workArea.x + workArea.width - HUD_SIZE.width - m
+  const y = pos.startsWith('top') ? workArea.y + m : workArea.y + workArea.height - HUD_SIZE.height - m
+  hud.setBounds({ x, y, ...HUD_SIZE })
+}
+
+function showHud() {
+  const st = settingsStore.get()
+  if (!st.hud?.enabled || st.metrics?.enabled === false || !metrics.running) return
+  if (!hud || hud.isDestroyed()) {
+    hud = new BrowserWindow({
+      ...HUD_SIZE,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true
+      }
+    })
+    hud.setAlwaysOnTop(true, 'screen-saver')
+    hud.setIgnoreMouseEvents(true)
+    lockDown(hud)
+    loadRenderer(hud, 'hud')
+    hud.once('ready-to-show', () => hud && !hud.isDestroyed() && hud.showInactive())
+    hud.on('closed', () => (hud = null))
+  } else if (!hud.isVisible()) hud.showInactive()
+  positionHud()
+}
+
+function hideHud() {
+  if (hud && !hud.isDestroyed()) hud.close()
+  hud = null
+}
+
+function toggleHud() {
+  const s = settingsStore.get()
+  const enabled = !s.hud?.enabled
+  settingsStore.set({ ...s, hud: { ...s.hud, enabled } })
+  if (enabled && getSession()) showHud()
+  else hideHud()
+  send('hud:state', { enabled })
+  return enabled
+}
+
+metrics.on((sample) => {
+  send('metrics:sample', sample)
+  if (hud && !hud.isDestroyed()) hud.webContents.send('metrics:sample', sample)
+})
+
+function createWindow() {
+  const ic = iconPath()
+  win = new BrowserWindow({
+    width: 1440,
+    height: 860,
+    minWidth: 1000,
+    minHeight: 620,
+    frame: false,
+    show: false,
+    backgroundColor: '#05070c',
+    icon: ic,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true
+    }
+  })
+  win.once('ready-to-show', () => {
+    win.maximize()
+    win.show()
+  })
+  win.on('close', (e) => {
+    if (quitting) return
+    const st = settingsStore.get()
+    const session = getSession()
+    // 设置为“留在托盘”：每次都一样，关窗口 = 隐藏到托盘
+    if (st.closeAction === 'tray') {
+      e.preventDefault()
+      win.hide()
+      trayNotice(!!session)
+      return
+    }
+    // 设置为“退出”，但游戏还在进行：先问（游戏结束时还要恢复设置）
+    if (session) {
+      e.preventDefault()
+      dialog
+        .showMessageBox(win, {
+          type: 'question',
+          buttons: [t('dlg.keepTray'), t('dlg.endQuit'), t('dlg.cancel')],
+          defaultId: 0,
+          cancelId: 2,
+          noLink: true,
+          title: 'Levlo Boost',
+          message: t('dlg.closeTitle'),
+          detail: t('dlg.closeDetail')
+        })
+        .then(async ({ response }) => {
+          if (response === 0) {
+            win.hide()
+            trayNotice(true)
+          } else if (response === 1) {
+            await endSession()
+            quitting = true
+            app.quit()
+          }
+        })
+    }
+  })
+  win.on('maximize', () => send('win:state', { maximized: true }))
+  win.on('unmaximize', () => send('win:state', { maximized: false }))
+  // 只允许用浏览器打开 https 链接；界面本身不允许跳转到任何外部页面
+  lockDown(win)
+  loadRenderer(win)
+}
+
+/** 第一次关到托盘时告诉用户程序还在（游戏进行中则说明为什么留着） */
+function trayNotice(gameRunning) {
+  if (trayNoticeShown) return
+  trayNoticeShown = true
+  const st = stateStore.get()
+  if (!gameRunning && st.trayHintShown) return
+  if (!gameRunning) stateStore.update((d) => (d.trayHintShown = true))
+  notify(t('note.tray.title'), t(gameRunning ? 'note.trayGame.body' : 'note.tray.body'))
+}
+
+function buildTrayMenu() {
+  if (!tray) return
+  const k = hudKey()
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: t('tray.open'), click: showWindow },
+      { label: k ? t('tray.hud', { key: keyLabel(k) }) : t('tray.hudNoKey'), click: () => toggleHud() },
+      { label: t('tray.end'), click: () => endSession() },
+      { type: 'separator' },
+      {
+        label: t('tray.quit'),
+        click: async () => {
+          await endSession()
+          quitting = true
+          app.quit()
+        }
+      }
+    ])
+  )
+}
+
+function createTray() {
+  const ic = resPath('tray.png') || iconPath()
+  const img = ic ? nativeImage.createFromPath(ic).resize({ width: 16, height: 16, quality: 'best' }) : nativeImage.createEmpty()
+  tray = new Tray(img)
+  tray.setToolTip('Levlo Boost')
+  buildTrayMenu()
+  tray.on('click', showWindow)
+}
+
+// ---------- 本地图片协议：levlo://img/?p=<路径> ----------
+function registerImageProtocol() {
+  protocol.handle('levlo', (req) => {
+    const u = new URL(req.url)
+    const p = u.searchParams.get('p') || ''
+    if (!/\.(png|jpe?g|webp|gif|bmp|ico)$/i.test(p) || !fs.existsSync(p)) {
+      return new Response('not found', { status: 404 })
+    }
+    return net.fetch(pathToFileURL(p).toString())
+  })
+}
+
+// ---------- IPC ----------
+const iconCache = new Map()
+
+function registerIpc() {
+  ipcMain.handle('win:minimize', () => win.minimize())
+  ipcMain.handle('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()))
+  ipcMain.handle('win:close', () => win.close())
+
+  ipcMain.handle('lib:cached', () => decorate(cachedGames()))
+  ipcMain.handle('lib:scan', async () => decorate(await scanAll(settingsStore.get().sources)))
+  ipcMain.handle('lib:patch', (_e, id, patch) => {
+    const allowed = ['name', 'coverPath', 'heroPath', 'hidden', 'skipOptimize', 'mainExe', 'learnedNames', 'learnedExes']
+    if (patch?.mainExe && !/\.exe$/i.test(patch.mainExe)) delete patch.mainExe
+    const clean = Object.fromEntries(Object.entries(patch || {}).filter(([k]) => allowed.includes(k)))
+    patchMeta(id, clean)
+    return decorate(cachedGames())
+  })
+  ipcMain.handle('lib:remove', (_e, id) => {
+    removeGame(id)
+    return decorate(cachedGames())
+  })
+  ipcMain.handle('lib:addDialog', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: t('dlg.addGame'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: t('dlg.addGameFilter'), extensions: ['exe', 'lnk', 'url'] }]
+    })
+    if (r.canceled) return null
+    r.filePaths.forEach(addManualFromPath)
+    return decorate(cachedGames())
+  })
+  ipcMain.handle('lib:addPaths', (_e, files) => {
+    ;(files || []).forEach(addManualFromPath)
+    return decorate(cachedGames())
+  })
+  ipcMain.handle('lib:desktopShortcuts', () => {
+    const have = new Set(cachedGames().map((g) => g.id))
+    return listDesktopShortcuts().map((s) => ({
+      ...s,
+      added: s.kind === 'exe' ? have.has(`exe:${normPath(s.target)}`) : false
+    }))
+  })
+  ipcMain.handle('lib:pickImage', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: t('dlg.pickImage'),
+      properties: ['openFile'],
+      filters: [{ name: t('dlg.images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  ipcMain.handle('lib:findExes', async (_e, id) => {
+    const g = decorate(cachedGames()).find((x) => x.id === id)
+    return g ? findGameExes(g) : { dirs: [], files: [], running: [] }
+  })
+  ipcMain.handle('lib:scanFolder', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: t('dlg.scanFolder'),
+      properties: ['openDirectory']
+    })
+    if (r.canceled) return null
+    const root = r.filePaths[0]
+    const have = new Set(cachedGames().flatMap((g) => (g.exePaths || []).map(normPath)))
+    const LAUNCHERISH = /launcher|uninst|setup|crash|helper|update/i
+    const subs = [root]
+    try {
+      for (const e of fs.readdirSync(root, { withFileTypes: true })) if (e.isDirectory()) subs.push(path.join(root, e.name))
+    } catch {}
+    const out = []
+    for (const dir of subs) {
+      const depth = dir === root ? 0 : 4
+      const exes = await findExesDetailed(dir, depth, 10, { minSize: 5 * 1024 * 1024, maxDirs: 800 })
+      const best = exes.find((f) => !LAUNCHERISH.test(exeBase(f.path))) || exes[0]
+      if (!best) continue
+      if (dir === root && subs.length > 1) continue
+      out.push({
+        name: dir === root ? exeBase(best.path) : path.basename(dir),
+        path: best.path,
+        mb: Math.round(best.size / 1048576),
+        added: have.has(normPath(best.path))
+      })
+    }
+    return { root, items: out }
+  })
+  ipcMain.handle('lib:pickExe', async (_e, id) => {
+    const g = id ? findGame(id) : null
+    const start = g?.installDir || (g?.exePaths?.[0] && path.dirname(g.exePaths[0])) || (g?.launch?.path && path.dirname(g.launch.path))
+    const r = await dialog.showOpenDialog(win, {
+      defaultPath: start && fs.existsSync(start) ? start : undefined,
+      title: t('dlg.pickExe'),
+      properties: ['openFile'],
+      filters: [{ name: t('dlg.programs'), extensions: ['exe'] }]
+    })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  ipcMain.handle('lib:openFolder', (_e, id) => {
+    const g = findGame(id)
+    const dir = g?.installDir || (g?.exePaths?.[0] && path.dirname(g.exePaths[0]))
+    if (dir) shell.openPath(dir)
+  })
+  ipcMain.handle('game:icon', async (_e, id) => {
+    if (iconCache.has(id)) return iconCache.get(id)
+    const g = findGame(id)
+    const src = g?.exePaths?.[0] || g?.iconFrom
+    let url = null
+    if (src && fs.existsSync(src)) {
+      try {
+        url = (await app.getFileIcon(src, { size: 'large' })).toDataURL()
+      } catch {}
+    }
+    iconCache.set(id, url)
+    return url
+  })
+
+  ipcMain.handle('settings:get', () => settingsStore.get())
+  ipcMain.handle('settings:set', (_e, next) => {
+    if (next?.killList) next.killList = next.killList.filter((k) => k?.name && !isProtected(k.name))
+    if (next?.hud && next.hud.shortcut !== '' && !validKey(next.hud.shortcut)) next.hud.shortcut = DEFAULT_HUD_KEY
+    if (next && !['auto', 'en', 'zh', 'ms'].includes(next.language)) next.language = 'auto'
+    const saved = settingsStore.set(next)
+    if (!saved.hud?.enabled) hideHud()
+    else if (getSession()?.phase === 'running' || getSession()?.phase === 'unknown') showHud()
+    positionHud()
+    // 快捷键改了：游戏进行中立即换成新的
+    if (getSession() && registeredKey !== hudKey(saved)) registerHudKey()
+    buildTrayMenu()
+    for (const w of [win, hud]) if (w && !w.isDestroyed()) w.webContents.send('settings:changed', saved)
+    return saved
+  })
+  ipcMain.handle('hud:toggle', () => toggleHud())
+  /** 检查快捷键能不能用：格式对不对、有没有被别的软件占用 */
+  ipcMain.handle('hud:testKey', (_e, k) => {
+    if (k === '') return { valid: true, free: true }
+    if (!validKey(k)) return { valid: false, free: false }
+    if (k === registeredKey) return { valid: true, free: true }
+    let free = false
+    try {
+      free = globalShortcut.register(k, () => {})
+      if (free) globalShortcut.unregister(k)
+    } catch {}
+    return { valid: true, free }
+  })
+  ipcMain.handle('metrics:last', () => metrics.last || null)
+
+  // ---------- 撤销显卡设置 ----------
+  const libraryExes = () => decorate(cachedGames()).flatMap((g) => g.exePaths || [])
+  ipcMain.handle('gpu:list', async () => (await listGpuEntries(libraryExes())).length)
+  ipcMain.handle('gpu:undo', async () => undoGpuPreference(await listGpuEntries(libraryExes())))
+
+  // ---------- 分享本次概况的图片 ----------
+  const pngFromDataUrl = (url) =>
+    typeof url === 'string' && url.startsWith('data:image/png;base64,') ? nativeImage.createFromDataURL(url) : null
+  ipcMain.handle('share:copyImage', (_e, url) => {
+    const img = pngFromDataUrl(url)
+    if (!img || img.isEmpty()) return false
+    clipboard.writeImage(img)
+    return true
+  })
+  ipcMain.handle('share:saveImage', async (_e, url, name) => {
+    const img = pngFromDataUrl(url)
+    if (!img || img.isEmpty()) return false
+    const safe = String(name || 'Levlo Boost').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Levlo Boost'
+    const r = await dialog.showSaveDialog(win, {
+      title: t('dlg.saveImage'),
+      defaultPath: path.join(app.getPath('pictures'), `${safe}.png`),
+      filters: [{ name: 'PNG', extensions: ['png'] }]
+    })
+    if (r.canceled || !r.filePath) return false
+    fs.writeFileSync(r.filePath, img.toPNG())
+    return true
+  })
+
+  ipcMain.handle('sys:info', async () => ({
+    platform: process.platform,
+    isWindows: isWin,
+    admin: await isAdmin(),
+    packaged: app.isPackaged,
+    version: app.getVersion(),
+    locale: app.getLocale()
+  }))
+  ipcMain.handle('sys:topProcesses', () => topProcesses())
+  ipcMain.handle('sys:relaunchAdmin', async () => {
+    if (!isWin || !app.isPackaged) return false
+    // 便携版：process.execPath 是解压到临时文件夹的副本，原程序退出时会被删掉 → 要重新启动便携版本身
+    const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
+    const r = await ps(`try { Start-Process -FilePath ${psValue(target)} -Verb RunAs -ErrorAction Stop; 'ok' } catch { 'no' }`)
+    if (/ok/.test(r.stdout)) {
+      quitting = true
+      app.quit()
+      return true
+    }
+    return false
+  })
+
+  ipcMain.handle('launch:start', async (_e, id) => {
+    const g = decorate(cachedGames()).find((x) => x.id === id)
+    if (!g) return { ok: false, message: { k: 'err.notFound' } }
+    const settings = settingsStore.get()
+    let unknownNoticed = false
+    const onEvent = (ev) => {
+      // 实时性能数据：启动时先看整机，检测到游戏进程后再加上游戏本身的占用
+      if (ev.phase === 'launching' && settings.metrics?.enabled !== false) metrics.start([])
+      if (ev.phase === 'running' && ev.process) metrics.setTarget([ev.process])
+      if (ev.phase === 'running' || ev.phase === 'unknown') {
+        showHud()
+        registerHudKey()
+      }
+      // 检测不到游戏：通知一次；到时间问“还在玩吗？”
+      if (ev.phase === 'unknown' && !ev.ask && ev.ask !== false && !unknownNoticed) {
+        unknownNoticed = true
+        notify(t('note.unknown.title', { game: g.displayName }), t('note.unknown.body'))
+      }
+      if (ev.phase === 'unknown' && ev.ask) {
+        notify(t('note.ask.title', { game: g.displayName }), t('note.ask.body'))
+        try {
+          win?.flashFrame(true)
+        } catch {}
+      }
+      if (ev.phase === 'ended' || ev.phase === 'error') {
+        const summary = metrics.stop()
+        if (summary) ev = { ...ev, summary }
+        hideHud()
+        unregisterHudKey()
+      }
+      send('launch:event', { gameId: id, ...ev })
+      if (ev.phase === 'running' && settings.minimizeOnLaunch) win?.minimize()
+      if (ev.phase === 'ended') {
+        if (settings.minimizeOnLaunch) showWindow()
+      }
+    }
+    startSession(g, settings, onEvent).catch((err) =>
+      onEvent({ phase: 'error', message: err.code ? { k: err.code } : String(err.message || err) })
+    )
+    return { ok: true }
+  })
+  ipcMain.handle('launch:end', () => endSession())
+  ipcMain.handle('launch:keepPlaying', () => {
+    try {
+      win?.flashFrame(false)
+    } catch {}
+    return keepPlaying()
+  })
+  ipcMain.handle('launch:session', () => getSession())
+}
+
+if (gotLock) {
+  app.whenReady().then(() => {
+    if (isWin) app.setAppUserModelId('com.cperdyong.levloboost')
+    registerImageProtocol()
+    registerIpc()
+    createWindow()
+    createTray()
+    // 上次没有正常结束会话（程序被关掉 / 崩溃 / 电脑重启）→ 恢复电源计划等
+    recoverStaleSession(settingsStore.get())
+      .then((r) => {
+        if (!r) return
+        const key = r.restored && r.reopened ? 'note.recovered.both' : r.restored ? 'note.recovered.power' : 'note.recovered.apps'
+        notify(t('note.recovered.title'), t(key, { n: r.reopened }))
+      })
+      .catch(() => {})
+  })
+
+  app.on('before-quit', () => {
+    quitting = true
+    metrics.stop()
+    hideHud()
+  })
+  app.on('will-quit', () => globalShortcut.unregisterAll())
+
+  app.on('window-all-closed', () => {
+    if (!getSession()) app.quit()
+  })
+}
