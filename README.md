@@ -1,4 +1,6 @@
-# Levlo Boost
+# <img src="docs/images/icon.png" alt="" width="40"> Levlo Boost
+
+<p align="center"><img src="docs/images/banner.png" alt="Levlo Boost: PS5-style game launcher for Windows. Tunes your PC before every game." width="100%"></p>
 
 **English** · [中文](#中文)
 
@@ -13,6 +15,18 @@ App languages: **English, Bahasa Melayu, 中文**. It follows your Windows displ
 ### Download
 
 Get the latest version from [Releases](https://github.com/CPerdYong/levlo-boost/releases). The app isn't code-signed yet, so Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**.
+
+### Screenshots
+
+| Your library | While you play |
+| --- | --- |
+| ![Game library with Steam, Epic and HoYoPlay games](docs/images/library.png) | ![Launch panel with the optimisation steps and live CPU, GPU, temperature and memory cards](docs/images/in-game.png) |
+| **In-game overlay** | **Settings: language and themes** |
+| ![Small always-on-top overlay in the corner of a game](docs/images/overlay.png) | ![Settings with the language picker and six themes](docs/images/settings.png) |
+
+After each game you get a summary you can copy or save as an image:
+
+<img src="docs/images/session-summary.png" alt="Shareable session summary: playtime, average CPU and GPU, peak GPU temperature, peak game memory" width="600">
 
 ### Features
 
@@ -92,6 +106,7 @@ src/preload/        the safe API the interface uses
 src/renderer/       React interface (App.jsx / Settings.jsx / components.jsx / metrics.jsx)
   src/brand.jsx     the Levlo mark (L with an arrow + EV) and the XP bar
   src/themes.js     interface themes
+docs/images/        icon, banner and screenshots used in this README
 ```
 
 Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and `state.json` for crash protection and the GPU-setting record). Upgrading from Levlo Play or FlowPlay moves your library and settings over the first time it opens.
@@ -120,6 +135,18 @@ The display font [Bungee](https://github.com/djrrb/Bungee), which the Levlo mark
 ### 下载
 
 在 [Releases](https://github.com/CPerdYong/levlo-boost/releases) 下载最新版本。安装包还没有数字签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**。
+
+### 截图
+
+| 游戏库 | 游戏中 |
+| --- | --- |
+| ![游戏库：Steam、Epic、HoYoPlay 的游戏](docs/images/library.png) | ![启动面板：优化步骤和实时 CPU、显卡、温度、内存](docs/images/in-game.png) |
+| **游戏内小窗** | **设置：语言和主题** |
+| ![屏幕角落置顶的游戏内小窗](docs/images/overlay.png) | ![设置：语言选择和六个主题](docs/images/settings.png) |
+
+每次游戏结束都有一张可以复制或保存的概况图片：
+
+<img src="docs/images/session-summary.png" alt="可分享的本次概况：游玩时长、平均 CPU 和 GPU、显卡最高温度、游戏最高内存" width="600">
 
 ### 功能
 
@@ -201,6 +228,7 @@ src/preload/        给界面用的安全 API
 src/renderer/       React 界面（App.jsx / Settings.jsx / components.jsx / metrics.jsx）
   src/brand.jsx     Levlo 标志（L 形箭头 + EV）和 XP 条
   src/themes.js     界面主题
+docs/images/        这个 README 用到的图标、横幅和截图
 ```
 
 数据保存在 `%APPDATA%\Levlo Boost\`（`settings.json`、`library.json`、`state.json`：崩溃保护和显卡设置记录）。从旧版 Levlo Play / FlowPlay 升级时，第一次打开会自动把游戏库和设置搬过来。
