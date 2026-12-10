@@ -5,14 +5,15 @@ import path from 'path'
 import { isDir, exists, driveRoots, normPath } from './util.js'
 import { ps, isWin } from '../sys.js'
 
+// names: 每种界面语言用的名字（LB-31）；马来文界面用英文名
 export const KNOWN_GAMES = [
-  { key: 'genshin', name: '原神 Genshin Impact', exes: ['GenshinImpact.exe', 'YuanShen.exe'], color: ['#3b5ba5', '#c9a66b'] },
-  { key: 'starrail', name: '崩坏：星穹铁道 Honkai: Star Rail', exes: ['StarRail.exe'], color: ['#1f2a5a', '#9b7ad8'] },
-  { key: 'zzz', name: '绝区零 Zenless Zone Zero', exes: ['ZenlessZoneZero.exe'], color: ['#111111', '#d7f205'] },
-  { key: 'honkai3', name: '崩坏3 Honkai Impact 3rd', exes: ['BH3.exe'], color: ['#2b1d4a', '#e05a8a'] },
+  { key: 'genshin', names: { en: 'Genshin Impact', zh: '原神' }, exes: ['GenshinImpact.exe', 'YuanShen.exe'], color: ['#3b5ba5', '#c9a66b'] },
+  { key: 'starrail', names: { en: 'Honkai: Star Rail', zh: '崩坏：星穹铁道' }, exes: ['StarRail.exe'], color: ['#1f2a5a', '#9b7ad8'] },
+  { key: 'zzz', names: { en: 'Zenless Zone Zero', zh: '绝区零' }, exes: ['ZenlessZoneZero.exe'], color: ['#111111', '#d7f205'] },
+  { key: 'honkai3', names: { en: 'Honkai Impact 3rd', zh: '崩坏3' }, exes: ['BH3.exe'], color: ['#2b1d4a', '#e05a8a'] },
   {
     key: 'wuwa',
-    name: '鸣潮 Wuthering Waves',
+    names: { en: 'Wuthering Waves', zh: '鸣潮' },
     exes: ['Wuthering Waves.exe'],
     extra: ['Client\\Binaries\\Win64\\Client-Win64-Shipping.exe'],
     processNames: ['Client-Win64-Shipping'],
@@ -37,6 +38,12 @@ export const PROCESS_HINTS = [
   { match: /valorant/i, names: ['VALORANT-Win64-Shipping'] },
   { match: /league of legends|英雄联盟/i, names: ['League of Legends'] }
 ]
+
+/** 已知游戏的各语言名字（按游戏 id，旧版本缓存里的游戏也能用） */
+export function knownNames(id) {
+  const m = /^hoyo:(.+)$/.exec(String(id || ''))
+  return (m && KNOWN_GAMES.find((g) => g.key === m[1])?.names) || null
+}
 
 async function uninstallLocations() {
   if (!isWin) return []
@@ -129,7 +136,8 @@ export async function scanKnown(opts = {}) {
     games.push({
       id: `hoyo:${g.key}`,
       source: 'hoyo',
-      name: g.name,
+      name: g.names.en,
+      names: g.names,
       installDir,
       exePaths,
       processNames: [...g.exes.map((e) => e.replace(/\.exe$/i, '')), ...(g.processNames || [])],

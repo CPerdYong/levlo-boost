@@ -212,6 +212,21 @@ export function LaunchOverlay({ game, state, onClose, onEnd, onKeepPlaying, sett
               </div>
             </div>
           )}
+          {active && !live && state.tips?.length > 0 && (
+            <ul className="tips" aria-label={t('tips.title')}>
+              {state.tips.map((tip) => (
+                <li key={tip.id} className="tip">
+                  <span className="tip-ic" aria-hidden="true">!</span>
+                  <span className="tip-text">{t(tip.k, tip.p)}</span>
+                  {tip.action === 'display' && (
+                    <button className="btn small ghost" onClick={() => api.sys.openDisplaySettings()}>
+                      {t('tip.openDisplay')}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           <ul className={`steps ${wide ? 'compact' : ''}`}>
             {state.steps.map((s) => {
               const detail = t.msg(s.detail)

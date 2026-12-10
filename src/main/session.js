@@ -1,7 +1,8 @@
 // 一次游戏会话：优化 → 启动 → 等游戏进程出现 → 等它退出 → 恢复设置 + 记录时长
 import { app, shell } from 'electron'
 import { ps, psValue, run, isWin, sleep } from './sys.js'
-import { optimize, restorePower, setGpuPreference, reopenApps } from './optimizer.js'
+import { optimize, restorePower, restorePowerIfOurs, setGpuPreference, reopenApps } from './optimizer.js'
+import { onBatteryNow } from './specs.js'
 import { patchMeta } from './library.js'
 import { libraryStore, stateStore } from './store.js'
 import { broadDirs, gameFolders, inFolders } from './dirs.js'
@@ -13,6 +14,7 @@ const msg = (k, p) => ({ k, p })
 const HOUR = 3600 * 1000
 const ASK_GRACE = 15 * 60 * 1000 // 问“还在玩吗？”之后，等多久没回应就自动结束
 const UNKNOWN_POLL = 20 * 1000 // 检测不到游戏时，继续每 20 秒找一次（大更新、排队登录都可能超过 3 分钟）
+const RECOVER_MAX_AGE = 12 * HOUR // 崩溃记录超过这个时间：不再重新打开当时关掉的程序（LB-25）
 
 export function getSession() {
   if (!current) return null
@@ -39,6 +41,9 @@ function clearPending() {
 
 /**
  * 程序启动时调用：上次会话没有正常结束（程序被关掉、崩溃或电脑重启）→ 恢复电源计划、重新打开关掉的程序。
+ * LB-25：可能是好几天以后才打开 Levlo，所以
+ *   - 电源计划：只有现在用的还是 Levlo 切换过去的那个，才改回去（用户自己换过就不动）
+ *   - 关掉的程序：记录超过 12 小时就不再打开（不会突然弹出几天前的 Chrome / Spotify）
  * 返回 null 表示没有需要恢复的。
  */
 export function recoverStaleSession(settings) {
@@ -46,15 +51,22 @@ export function recoverStaleSession(settings) {
     const st = stateStore.get().pendingRestore
     if (!st || current) return null
     clearPending()
+    const fresh = Date.now() - (Number(st.at) || 0) < RECOVER_MAX_AGE
     let restored = false
     let reopened = 0
     if (settings.restoreAfter && st.restore) {
       try {
-        await restorePower(st.restore)
-        restored = true
+        const ours = await restorePowerIfOurs(st.restore)
+        if (ours === null) {
+          // 旧版本留下的记录，不知道切换到了哪个计划：只在最近的记录上恢复
+          if (fresh) {
+            await restorePower(st.restore)
+            restored = true
+          }
+        } else restored = ours
       } catch {}
     }
-    if (settings.reopenApps !== false && st.closed?.length) {
+    if (settings.reopenApps !== false && st.closed?.length && fresh) {
       try {
         reopened = await reopenApps(st.closed)
       } catch {}
@@ -218,6 +230,7 @@ export async function startSession(game, settings, emit) {
   emit({ phase: 'optimizing' })
 
   const res = await optimize(game, settings, (step) => emit({ phase: 'optimizing', step }), {
+    onBattery: onBatteryNow(),
     onRestore: (restore) => {
       s.restore = restore
       savePending({ restore, gameId: game.id })

@@ -4,8 +4,8 @@ import {
 import path from 'path'
 import fs from 'fs'
 import { pathToFileURL } from 'url'
-import { settingsStore, stateStore } from './store.js'
-import { scanAll, decorate, cachedGames, addManualFromPath, patchMeta, removeGame, findGame } from './library.js'
+import { settingsStore, stateStore, DEFAULT_SETTINGS } from './store.js'
+import { scanAll, decorate, cachedGames, addManualFromPath, patchMeta, removeGame, findGame, nameIn } from './library.js'
 import { listDesktopShortcuts } from './scanners/shortcuts.js'
 import { normPath, findExesDetailed, exeBase } from './scanners/util.js'
 import { findGameExes } from './exefinder.js'
@@ -14,6 +14,8 @@ import { topProcesses, isProtected, listGpuEntries, undoGpuPreference } from './
 import { resolveLang, translate, translateMsg } from '../shared/i18n.js'
 import { isAdmin, isWin, ps, psValue } from './sys.js'
 import { metrics } from './metrics.js'
+import { DEFAULT_HUD_KEY, checkHotkey, isValidHotkey } from '../shared/hotkey.js'
+import { scanSpecs, cachedSpecs, recommend, tune, releaseChanged, checks, onBatteryNow, displayNow } from './specs.js'
 
 // 只允许运行一个 Levlo Boost：第二个实例立即退出（app.exit 不会再往下执行任何初始化，也不会多出一个托盘图标）
 const gotLock = app.requestSingleInstanceLock()
@@ -65,9 +67,8 @@ function notify(title, body, onClick) {
 }
 
 // ---------- 游戏内小窗快捷键：可以改，也可以关掉（只在游戏会话进行中注册） ----------
-export const DEFAULT_HUD_KEY = 'CommandOrControl+Shift+H'
-const KEY_RE = /^((CommandOrControl|Control|Alt|Shift)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4]))$|^F([1-9]|1[0-9]|2[0-4])$/
-const validKey = (k) => typeof k === 'string' && KEY_RE.test(k)
+// 规则见 shared/hotkey.js（LB-28）：必须有 Ctrl 或 Alt；字母 / 数字要两个修饰键；Alt+F4 等保留组合不行
+const validKey = isValidHotkey
 let registeredKey = null
 
 function hudKey(st = settingsStore.get()) {
@@ -319,6 +320,64 @@ function registerImageProtocol() {
   })
 }
 
+// ---------- 设置 ----------
+/** 给界面看的设置：旧版本存下的、现在不允许的快捷键（如 Shift+H、F9）显示成实际会用的默认键 */
+function cleanSettings(s) {
+  const k = s.hud?.shortcut
+  if (k !== '' && k != null && !validKey(k)) return { ...s, hud: { ...s.hud, shortcut: DEFAULT_HUD_KEY } }
+  return s
+}
+
+/** 设置存好以后：小窗、快捷键、托盘菜单跟着变，并通知所有窗口 */
+function applySettings(saved) {
+  if (!saved.hud?.enabled) hideHud()
+  else if (getSession()?.phase === 'running' || getSession()?.phase === 'unknown') showHud()
+  positionHud()
+  // 快捷键改了：游戏进行中立即换成新的
+  if (getSession() && registeredKey !== hudKey(saved)) registerHudKey()
+  buildTrayMenu()
+  const view = cleanSettings(saved)
+  for (const w of [win, hud]) if (w && !w.isDestroyed()) w.webContents.send('settings:changed', view)
+  return view
+}
+
+// ---------- 这台电脑：配置、推荐设置、问题提示（LB-32 / LB-33） ----------
+/**
+ * 扫描电脑；第一次扫描，或者硬件变了（换了显卡、加了内存）→ 按配置调整 Levlo 自己管理的那几项设置。
+ * 老用户（看过欢迎页）会收到一条通知，说明改了什么。
+ */
+async function refreshSpecs() {
+  const sp = await scanSpecs().catch(() => null)
+  if (!sp) return cachedSpecs()
+  const st = settingsStore.get()
+  if (!st.tuning?.applied || st.tuning.fingerprint !== sp.fingerprint) {
+    const { settings, changed } = tune(st, DEFAULT_SETTINGS, sp)
+    applySettings(settingsStore.set(settings))
+    if (changed.length && st.welcomeSeen) {
+      const list = changed
+        .map((c) => t('tuned.item', { name: t(`opt.row.${c.key}`), state: t(c.on ? 'tuned.on' : 'tuned.off') }))
+        .join(t('list.sep'))
+      notify(t('note.tuned.title'), t('note.tuned.body', { list }))
+    }
+  }
+  return sp
+}
+
+function specsView(sp) {
+  const games = decorate(cachedGames()).filter((g) => !g.hidden)
+  const display = displayNow()
+  const battery = onBatteryNow()
+  return {
+    supported: isWin,
+    specs: sp || null,
+    rec: recommend(sp),
+    tuning: settingsStore.get().tuning || null,
+    display,
+    battery,
+    checks: checks(sp, { battery, display, games })
+  }
+}
+
 // ---------- IPC ----------
 const iconCache = new Map()
 
@@ -432,26 +491,21 @@ function registerIpc() {
     return url
   })
 
-  ipcMain.handle('settings:get', () => settingsStore.get())
+  ipcMain.handle('settings:get', () => cleanSettings(settingsStore.get()))
   ipcMain.handle('settings:set', (_e, next) => {
     if (next?.killList) next.killList = next.killList.filter((k) => k?.name && !isProtected(k.name))
     if (next?.hud && next.hud.shortcut !== '' && !validKey(next.hud.shortcut)) next.hud.shortcut = DEFAULT_HUD_KEY
     if (next && !['auto', 'en', 'zh', 'ms'].includes(next.language)) next.language = 'auto'
-    const saved = settingsStore.set(next)
-    if (!saved.hud?.enabled) hideHud()
-    else if (getSession()?.phase === 'running' || getSession()?.phase === 'unknown') showHud()
-    positionHud()
-    // 快捷键改了：游戏进行中立即换成新的
-    if (getSession() && registeredKey !== hudKey(saved)) registerHudKey()
-    buildTrayMenu()
-    for (const w of [win, hud]) if (w && !w.isDestroyed()) w.webContents.send('settings:changed', saved)
-    return saved
+    // 用户自己拨过的开关，Levlo 以后不再按电脑配置去改它（LB-32）
+    const saved = settingsStore.set(releaseChanged(settingsStore.get(), next))
+    return applySettings(saved)
   })
   ipcMain.handle('hud:toggle', () => toggleHud())
-  /** 检查快捷键能不能用：格式对不对、有没有被别的软件占用 */
+  /** 检查快捷键能不能用：规则（LB-28）+ 有没有被别的软件注册成全局快捷键（LB-29：只能查到全局快捷键） */
   ipcMain.handle('hud:testKey', (_e, k) => {
     if (k === '') return { valid: true, free: true }
-    if (!validKey(k)) return { valid: false, free: false }
+    const c = checkHotkey(k)
+    if (!c.ok) return { valid: false, free: false, reason: c.reason }
     if (k === registeredKey) return { valid: true, free: true }
     let free = false
     try {
@@ -460,6 +514,18 @@ function registerIpc() {
     } catch {}
     return { valid: true, free }
   })
+
+  // ---------- 这台电脑（LB-32 / LB-33） ----------
+  ipcMain.handle('specs:get', async () => specsView(cachedSpecs() || (await refreshSpecs())))
+  ipcMain.handle('specs:scan', async () => specsView(await refreshSpecs()))
+  ipcMain.handle('specs:apply', async () => {
+    const sp = cachedSpecs() || (await refreshSpecs())
+    if (!sp) return { changed: 0, view: specsView(null) }
+    const { settings, changed } = tune(settingsStore.get(), DEFAULT_SETTINGS, sp, { all: true })
+    applySettings(settingsStore.set(settings))
+    return { changed: changed.length, view: specsView(sp) }
+  })
+  ipcMain.handle('sys:openDisplaySettings', () => (isWin ? shell.openExternal('ms-settings:display-advanced') : null))
   ipcMain.handle('metrics:last', () => metrics.last || null)
 
   // ---------- 撤销显卡设置 ----------
@@ -516,7 +582,11 @@ function registerIpc() {
     const g = decorate(cachedGames()).find((x) => x.id === id)
     if (!g) return { ok: false, message: { k: 'err.notFound' } }
     const settings = settingsStore.get()
+    const gameName = nameIn(g, lang())
     let unknownNoticed = false
+    // 开始前的提示（LB-33）：笔记本没插电、屏幕刷新率没开满、游戏装在机械硬盘上。只提示，不改任何东西
+    const tips = checks(cachedSpecs(), { battery: onBatteryNow(), display: displayNow(), game: g })
+    if (tips.length) send('launch:event', { gameId: id, phase: 'optimizing', tips })
     const onEvent = (ev) => {
       // 实时性能数据：启动时先看整机，检测到游戏进程后再加上游戏本身的占用
       if (ev.phase === 'launching' && settings.metrics?.enabled !== false) metrics.start([])
@@ -528,10 +598,10 @@ function registerIpc() {
       // 检测不到游戏：通知一次；到时间问“还在玩吗？”
       if (ev.phase === 'unknown' && !ev.ask && ev.ask !== false && !unknownNoticed) {
         unknownNoticed = true
-        notify(t('note.unknown.title', { game: g.displayName }), t('note.unknown.body'))
+        notify(t('note.unknown.title', { game: gameName }), t('note.unknown.body'))
       }
       if (ev.phase === 'unknown' && ev.ask) {
-        notify(t('note.ask.title', { game: g.displayName }), t('note.ask.body'))
+        notify(t('note.ask.title', { game: gameName }), t('note.ask.body'))
         try {
           win?.flashFrame(true)
         } catch {}
@@ -578,6 +648,8 @@ if (gotLock) {
         notify(t('note.recovered.title'), t(key, { n: r.reopened }))
       })
       .catch(() => {})
+    // 扫描这台电脑（几秒钟，后台进行；不跟游戏库扫描抢在同一刻）
+    setTimeout(() => refreshSpecs().catch(() => {}), 4000)
   })
 
   app.on('before-quit', () => {

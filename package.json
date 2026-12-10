@@ -1,7 +1,7 @@
 {
   "name": "levlo-boost",
   "productName": "Levlo Boost",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Levlo Boost: PS5-style PC game launcher that tunes your PC before every game · PS5 风格的 PC 游戏启动器，启动前自动优化电脑",
   "main": "./out/main/index.js",
   "author": "CPerdYong",

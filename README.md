@@ -65,6 +65,17 @@ After each game you get a summary you can copy or save as an image:
 - Controller: D-pad or left stick to choose, A to play, B to go back, Start for Settings (any connected controller works)
 - A game's **···** menu: rename, change cover or background, open its folder, hide the game
 
+### What's new in 0.6.0
+
+- **Your PC** (Settings): Levlo Boost checks whether this is a laptop or desktop, plus RAM, graphics cards, display and drives, and sets the tweaks that suit it, each with a one-line reason. Switches you change yourself stay the way you set them; **Use recommended settings** applies all suggestions
+- **Tips before you play**: laptop on battery, display running below its top refresh rate, game installed on a hard drive. Levlo only points these out and never changes them
+- On battery, the high-performance power plan is skipped (it mostly adds heat and drains the battery)
+- Crash recovery only puts the power plan back if it's still the one Levlo picked, and no longer reopens apps from a crash more than 12 hours old
+- "Reopened N apps" counts only apps that really started again; Store apps like Teams reopen through the Start menu, and Widgets / Phone Link are left to Windows
+- Safer overlay shortcut: it needs Ctrl or Alt, letters need two modifier keys, and Alt+F4 and NVIDIA overlay keys are refused
+- Only standard controllers (Xbox, PlayStation…) move the library, so a racing wheel or flight stick no longer scrolls it on its own
+- HoYoverse and Kuro games show their name in your language (Genshin Impact / 原神); search finds either name
+
 ### What's new in 0.5.0 (fixes from the Levlo Boost bug tracker)
 
 - Crash protection: the original power plan is saved first and restored the next time the app opens after a crash
@@ -100,8 +111,9 @@ src/main/
   library.js        merging, de-duplicating and your edits (names, covers, hidden, playtime)
   optimizer.js      the steps before a game, and restoring afterwards
   session.js        launch → detect the process → wait for exit → restore
+  specs.js          what kind of PC this is, the settings that suit it, and tips
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
-src/shared/         used by both sides: i18n.js + locales/ (en / ms / zh language files)
+src/shared/         used by both sides: i18n.js + locales/ (en / ms / zh), hotkey.js (shortcut rules), names.js (game names per language)
 src/preload/        the safe API the interface uses
 src/renderer/       React interface (App.jsx / Settings.jsx / components.jsx / metrics.jsx)
   src/brand.jsx     the Levlo mark (L with an arrow + EV) and the XP bar
@@ -109,7 +121,7 @@ src/renderer/       React interface (App.jsx / Settings.jsx / components.jsx / m
 docs/images/        icon, banner and screenshots used in this README
 ```
 
-Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and `state.json` for crash protection and the GPU-setting record). Upgrading from Levlo Play or FlowPlay moves your library and settings over the first time it opens.
+Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and `state.json` for crash protection, the GPU-setting record and the last PC scan). Upgrading from Levlo Play or FlowPlay moves your library and settings over the first time it opens.
 
 ### Adding more known games
 
@@ -187,6 +199,17 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 - 手柄：方向键或左摇杆选择，A 启动，B 返回，Start 打开设置（任何一个已连接的手柄都可以）
 - 游戏的「···」菜单：改名、换封面或背景、打开所在文件夹、隐藏游戏
 
+### 0.6.0 更新
+
+- **这台电脑**（设置）：检查是笔记本还是台式机、内存、显卡、显示器和硬盘，自动设置适合它的优化项，每项都写明原因。你自己改过的开关保持不变；点 **使用推荐设置** 一次套用全部建议
+- **开始前的提示**：笔记本没插电、显示器没开到最高刷新率、游戏装在机械硬盘上。只提示，不会自动修改
+- 用电池时跳过高性能电源计划（只会更热、更耗电）
+- 崩溃恢复只在当前仍是 Levlo 切换的计划时才改回去；超过 12 小时的崩溃记录不再重新打开当时关掉的程序
+- “已重新打开 N 个程序”只算真正打开了的；Teams 等商店应用通过开始菜单打开，小组件 / 手机连接交给 Windows 自己处理
+- 小窗快捷键更安全：必须有 Ctrl 或 Alt，字母需要两个修饰键，Alt+F4 和 NVIDIA 叠加层的快捷键不能用
+- 只有标准手柄（Xbox、PlayStation 等）能操作游戏库，方向盘和飞行摇杆不会再让它自己滚动
+- 米哈游和库洛的游戏按界面语言显示名字（Genshin Impact / 原神），两种名字都能搜到
+
 ### 0.5.0 更新（按 Levlo Boost bug tracker 修复）
 
 - 崩溃保护：原来的电源计划先存盘，程序或电脑崩溃后下次打开自动恢复
@@ -222,8 +245,9 @@ src/main/
   library.js        合并去重、用户自定义（改名、封面、隐藏、时长）
   optimizer.js      启动前优化 + 恢复
   session.js        启动 → 检测进程 → 等待退出 → 恢复
+  specs.js          这台电脑的配置、适合它的设置和提示
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
-src/shared/         主进程和界面共用：i18n.js + locales/（en / ms / zh 语言文件）
+src/shared/         主进程和界面共用：i18n.js + locales/（en / ms / zh）、hotkey.js（快捷键规则）、names.js（游戏的各语言名字）
 src/preload/        给界面用的安全 API
 src/renderer/       React 界面（App.jsx / Settings.jsx / components.jsx / metrics.jsx）
   src/brand.jsx     Levlo 标志（L 形箭头 + EV）和 XP 条
@@ -231,7 +255,7 @@ src/renderer/       React 界面（App.jsx / Settings.jsx / components.jsx / met
 docs/images/        这个 README 用到的图标、横幅和截图
 ```
 
-数据保存在 `%APPDATA%\Levlo Boost\`（`settings.json`、`library.json`、`state.json`：崩溃保护和显卡设置记录）。从旧版 Levlo Play / FlowPlay 升级时，第一次打开会自动把游戏库和设置搬过来。
+数据保存在 `%APPDATA%\Levlo Boost\`（`settings.json`、`library.json`、`state.json`：崩溃保护、显卡设置记录和上次的电脑扫描结果）。从旧版 Levlo Play / FlowPlay 升级时，第一次打开会自动把游戏库和设置搬过来。
 
 ### 想加更多“已知游戏”
 

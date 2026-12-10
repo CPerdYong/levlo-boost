@@ -2,7 +2,7 @@
 import path from 'path'
 import { scanSteam } from './scanners/steam.js'
 import { scanEpic } from './scanners/epic.js'
-import { scanKnown, PROCESS_HINTS } from './scanners/hoyo.js'
+import { scanKnown, PROCESS_HINTS, knownNames } from './scanners/hoyo.js'
 import { scanShortcuts, readShortcut, shortcutToGame } from './scanners/shortcuts.js'
 import { normPath, exeBase, exists } from './scanners/util.js'
 import { libraryStore } from './store.js'
@@ -53,6 +53,9 @@ export async function scanAll(sources) {
   return merged
 }
 
+// 游戏在某种界面语言里的名字（LB-31）：decorate 会加上 names / renamed
+export { nameIn } from '../shared/names.js'
+
 /** 带上用户自定义后的列表（给界面用） */
 export function decorate(games) {
   const { meta } = libraryStore.get()
@@ -72,6 +75,8 @@ export function decorate(games) {
       learnedExes: m.learnedExes || [],
       learnedNames: m.learnedNames || [],
       displayName: m.name || g.name,
+      names: g.names || knownNames(g.id),
+      renamed: !!m.name,
       coverPath: m.coverPath || null,
       heroPath: m.heroPath || null,
       hidden: !!m.hidden,

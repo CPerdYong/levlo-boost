@@ -8,11 +8,12 @@ import Settings from './Settings.jsx'
 import { LevloMark } from './brand.jsx'
 import { applyTheme } from './themes.js'
 import { I18nProvider, makeT } from './i18n.jsx'
+import { nameIn, searchText } from '../../shared/names.js'
 
 const EMPTY_LAUNCH = { phase: null, steps: [] }
 
 export default function App() {
-  const [games, setGames] = useState([])
+  const [rawGames, setGames] = useState([])
   const [settings, setSettings] = useState(null)
   const [scanning, setScanning] = useState(false)
   const [filter, setFilter] = useState('all')
@@ -29,6 +30,11 @@ export default function App() {
   const [overlayOpen, setOverlayOpen] = useState(false)
   const tileRefs = useRef({})
   const t = useMemo(() => makeT(settings?.language), [settings?.language])
+  // 已知游戏按界面语言显示名字（LB-31）；搜索时任何一种名字都能找到
+  const games = useMemo(
+    () => rawGames.map((g) => ({ ...g, displayName: nameIn(g, t.lang), search: searchText(g) })),
+    [rawGames, t.lang]
+  )
 
   // ---------- 数据 ----------
   const rescan = useCallback(async () => {
@@ -74,6 +80,7 @@ export default function App() {
       api.launch.onEvent((ev) => {
         setLaunch((prev) => {
           const next = { ...prev, phase: ev.phase }
+          if (ev.tips) next.tips = ev.tips
           if (ev.step) {
             const steps = prev.steps.filter((s) => s.key !== ev.step.key)
             const idx = prev.steps.findIndex((s) => s.key === ev.step.key)
@@ -111,7 +118,7 @@ export default function App() {
     const q = query.trim().toLowerCase()
     return games
       .filter((g) => !g.hidden && matchFilter(g, filter))
-      .filter((g) => !q || g.displayName.toLowerCase().includes(q))
+      .filter((g) => !q || g.displayName.toLowerCase().includes(q) || g.search.includes(q))
       .sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || a.displayName.localeCompare(b.displayName, t.tag))
   }, [games, filter, query, t])
 
@@ -183,7 +190,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', h)
   }, [view, menuFor, picker, addOpen, folderScan, overlayOpen, move, start, selected, visible])
 
-  // ---------- 手柄：任何一个已连接的手柄都可以操作 ----------
+  // ---------- 手柄：任何一个已连接的标准手柄都可以操作 ----------
   const padRef = useRef({ move, start, selected, view, overlayOpen })
   padRef.current = { move, start, selected, view, overlayOpen }
   useEffect(() => {
@@ -191,7 +198,9 @@ export default function App() {
     let last = 0
     let prevBtns = []
     const loop = (time) => {
-      const pads = [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected !== false)
+      // LB-30：只读标准布局的手柄（Xbox / PlayStation 等）。方向盘、飞行摇杆、踏板的轴常停在 -1，
+      // 按键编号也不一样，读它们会让游戏库一直往左滚
+      const pads = [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected !== false && p.mapping === 'standard')
       if (pads.length) {
         // 合并所有手柄：任意一个按下就算按下；摇杆取偏得最多的那个
         const n = Math.max(...pads.map((p) => p.buttons.length))

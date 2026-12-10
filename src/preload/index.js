@@ -60,7 +60,13 @@ contextBridge.exposeInMainWorld('api', {
   sys: {
     info: () => invoke('sys:info'),
     topProcesses: () => invoke('sys:topProcesses'),
-    relaunchAdmin: () => invoke('sys:relaunchAdmin')
+    relaunchAdmin: () => invoke('sys:relaunchAdmin'),
+    openDisplaySettings: () => invoke('sys:openDisplaySettings')
+  },
+  specs: {
+    get: () => invoke('specs:get'),
+    scan: () => invoke('specs:scan'),
+    apply: () => invoke('specs:apply')
   },
   launch: {
     start: (id) => invoke('launch:start', id),

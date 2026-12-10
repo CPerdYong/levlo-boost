@@ -69,6 +69,12 @@ async function killBackground(settings, game) {
   }
   // 记下关掉的程序在哪里，游戏结束后可以重新打开
   const closed = hit.filter((t) => !still.has(t)).map((t) => ({ name: t, path: running.get(t) || null }))
+  // 商店（打包）应用：记下它的应用 ID，之后像开始菜单一样打开它（直接运行 WindowsApps 里的 exe 不行）
+  const ids = await packagedIds(closed.filter((a) => isPackaged(a.path)).map((a) => a.path))
+  for (const a of closed) {
+    const fam = packageFamily(a.path)
+    if (fam && ids.has(fam.toLowerCase())) a.aumid = ids.get(fam.toLowerCase())
+  }
   const failed = hit.filter((t) => still.has(t))
   return {
     status: closed.length ? 'done' : 'fail',
@@ -77,31 +83,86 @@ async function killBackground(settings, game) {
   }
 }
 
-/** 游戏结束后重新打开之前关掉的程序（只打开现在没在运行、并且知道路径的） */
-export async function reopenApps(closed) {
+// ---------- 重新打开关掉的程序 ----------
+/** Windows 需要时会自己重新启动的程序：不用（也不该）由 Levlo 打开，否则可能把“手机连接”弹到最前面 */
+const SELF_RESTARTING = new Set(['widgets', 'phoneexperiencehost', 'widgetservice', 'searchapp'])
+const isPackaged = (p) => /\\windowsapps\\/i.test(p || '')
+const AUMID_RE = /^[A-Za-z0-9.-]+_[a-z0-9]+![A-Za-z0-9.-]+$/
+
+/** C:\Program Files\WindowsApps\MSTeams_24335.206_x64__8wekyb3d8bbwe\ms-teams.exe → MSTeams_8wekyb3d8bbwe */
+export function packageFamily(p) {
+  const m = String(p || '').match(/\\WindowsApps\\([^\\]+)\\/i)
+  if (!m) return null
+  const parts = m[1].split('_')
+  if (parts.length < 5 || !parts[0] || !parts[parts.length - 1]) return null
+  return `${parts[0]}_${parts[parts.length - 1]}`
+}
+
+/** 包系列名（小写）→ 开始菜单里的应用 ID（AUMID） */
+async function packagedIds(paths) {
+  const fams = [...new Set(paths.map(packageFamily).filter(Boolean))]
+  const out = new Map()
+  if (!fams.length || !isWin) return out
+  const r = await ps(
+    `$f=@(${psValue(fams)});Get-StartApps | ForEach-Object { $id=[string]$_.AppID;` +
+      ` foreach($x in $f){ if($id.StartsWith($x + '!', [StringComparison]::OrdinalIgnoreCase)){ "$x|$id" } } }`
+  )
+  for (const l of r.stdout.split(/\r?\n/)) {
+    const [fam, id] = l.trim().split('|')
+    if (fam && id && AUMID_RE.test(id) && !out.has(fam.toLowerCase())) out.set(fam.toLowerCase(), id)
+  }
+  return out
+}
+
+/**
+ * 游戏结束后重新打开之前关掉的程序：只打开现在没在运行、还找得到的。
+ * 返回真正重新运行起来的数量（LB-26：不是“试过的”数量）。
+ */
+export async function reopenApps(closed, { waitMs = 6000 } = {}) {
   if (!isWin || !closed?.length) return 0
   const running = await runningProcs()
-  const admin = await isAdmin()
-  let n = 0
+  const todo = []
   for (const app of closed) {
-    if (!app?.path || running.has(procKey(app.name))) continue
+    const key = procKey(app?.name || '')
+    if (!key || running.has(key) || SELF_RESTARTING.has(key)) continue
+    if (app.aumid && AUMID_RE.test(app.aumid)) {
+      todo.push({ key, aumid: app.aumid })
+      continue
+    }
+    // 商店应用却没有应用 ID：直接运行它的 exe 多半会失败，不试
+    if (!app.path || isPackaged(app.path)) continue
     try {
       await fsp.access(app.path)
     } catch {
       continue
     }
-    const args = /^onedrive$/i.test(procKey(app.name)) ? '/background' : ''
-    if (admin) {
+    todo.push({ key, path: app.path })
+  }
+  if (!todo.length) return 0
+  const admin = await isAdmin()
+  for (const it of todo) {
+    if (it.aumid) {
+      await run('explorer.exe', [`shell:AppsFolder\\${it.aumid}`], { timeout: 8000 })
+    } else if (admin) {
       // 以管理员运行时，通过资源管理器打开 → 程序以普通权限运行，和用户自己打开时一样
-      await run('explorer.exe', [app.path], { timeout: 8000 })
+      await run('explorer.exe', [it.path], { timeout: 8000 })
     } else {
+      const args = it.key === 'onedrive' ? '/background' : ''
       await ps(
-        `$a=${psValue({ file: app.path, args })};$p=@{ FilePath=$a.file };if($a.args){ $p.ArgumentList=$a.args };` +
-          `try { Start-Process @p -ErrorAction Stop } catch {}`
+        `$a=${psValue({ file: it.path, args })};$p=@{ FilePath=$a.file };if($a.args){ $p.ArgumentList=$a.args };` +
+          `try { Start-Process @p -ErrorAction Stop; 'ok' } catch { 'fail' }`
       )
     }
-    n++
   }
+  // 数一数哪些真的在运行了（程序启动需要一点时间，最多等 waitMs）
+  const want = new Set(todo.map((x) => x.key))
+  let n = 0
+  const until = Date.now() + waitMs
+  do {
+    await sleep(1500)
+    const now = await runningProcs()
+    n = [...want].filter((k) => now.has(k)).length
+  } while (n < want.size && Date.now() < until)
   return n
 }
 
@@ -114,7 +175,9 @@ async function readOverlay() {
   return m ? m[0] : OVERLAY_BALANCED
 }
 
-async function boostPower(onRestore) {
+async function boostPower(onRestore, { onBattery = false } = {}) {
+  // 笔记本用电池时：高性能计划主要是更热、更耗电，Windows 也会限速 → 跳过，并提示插上电源
+  if (onBattery) return { status: 'skip', detail: msg('opt.power.battery') }
   const cur = (await run('powercfg', ['/getactivescheme'])).stdout.match(GUID_RE)?.[0]
   const restore = { scheme: cur || null, overlay: await readOverlay() }
   // 先把原来的设置存到磁盘，再切换：就算之后程序或电脑崩溃，下次打开也能恢复
@@ -135,12 +198,18 @@ async function boostPower(onRestore) {
   }
 
   let schemeOk = false
+  let switched = false
   if (target && target.toLowerCase() !== (cur || '').toLowerCase()) {
-    schemeOk = (await run('powercfg', ['/setactive', target])).ok
+    schemeOk = switched = (await run('powercfg', ['/setactive', target])).ok
   } else if (target) schemeOk = true
 
   // Windows 11 “电源模式 → 最佳性能”（现代待机机型上唯一有效的开关）
+  const overlayWas = restore.overlay.toLowerCase() === OVERLAY_BEST_PERF
   const overlayOk = (await run('powercfg', ['/overlaysetactive', OVERLAY_BEST_PERF])).ok
+
+  // 再存一次：记下 Levlo 切换到了哪个计划。崩溃后只在“现在用的还是这个计划”时才改回去（LB-25）
+  restore.boosted = { scheme: switched ? target : null, overlay: overlayOk && !overlayWas ? OVERLAY_BEST_PERF : null }
+  onRestore?.(restore)
 
   if (!schemeOk && !overlayOk) return { status: 'fail', detail: msg('opt.power.fail'), restore }
   return {
@@ -154,6 +223,31 @@ export async function restorePower(restore) {
   if (!isWin || !restore) return
   if (restore.scheme) await run('powercfg', ['/setactive', restore.scheme])
   await run('powercfg', ['/overlaysetactive', restore.overlay || OVERLAY_BALANCED])
+}
+
+/**
+ * 崩溃恢复用（LB-25）：只改回 Levlo 自己切换的、而且现在仍在使用的设置。
+ * 用户之后自己换了电源计划或电源模式 → 不动。
+ * 返回 true / false；记录里没有“切换到了哪个”（旧版本留下的）→ 返回 null，由调用方决定。
+ */
+export async function restorePowerIfOurs(restore) {
+  if (!isWin || !restore) return false
+  const b = restore.boosted
+  if (!b) return null
+  let changed = false
+  if (b.scheme && restore.scheme) {
+    const cur = (await run('powercfg', ['/getactivescheme'])).stdout.match(GUID_RE)?.[0]
+    if (cur && cur.toLowerCase() === String(b.scheme).toLowerCase()) {
+      changed = (await run('powercfg', ['/setactive', restore.scheme])).ok || changed
+    }
+  }
+  if (b.overlay) {
+    const ov = await readOverlay()
+    if (ov.toLowerCase() === String(b.overlay).toLowerCase()) {
+      changed = (await run('powercfg', ['/overlaysetactive', restore.overlay || OVERLAY_BALANCED])).ok || changed
+    }
+  }
+  return changed
 }
 
 // ---------- 3. 内存 ----------
@@ -374,7 +468,7 @@ export async function optimize(game, settings, onStep, hooks = {}) {
   const o = settings.optimize
   const steps = [
     { key: 'kill', on: o.killBackground, fn: () => killBackground(settings, game) },
-    { key: 'power', on: o.powerPlan, fn: () => boostPower(hooks.onRestore) },
+    { key: 'power', on: o.powerPlan, fn: () => boostPower(hooks.onRestore, { onBattery: !!hooks.onBattery }) },
     { key: 'memory', on: o.memory || o.trimApps, fn: () => freeMemory(settings, game) },
     { key: 'temp', on: o.cleanTemp, fn: tempStep },
     { key: 'dns', on: o.flushDns, fn: flushDns },
