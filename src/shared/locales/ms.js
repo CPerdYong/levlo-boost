@@ -428,5 +428,27 @@ export default {
   'note.tuned.body': '{list}. Anda boleh mengubahnya dalam Tetapan.',
   'tuned.on': 'hidup',
   'tuned.off': 'mati',
-  'tuned.item': '{name}: {state}'
+  'tuned.item': '{name}: {state}',
+
+  // 0.6.1: graphics (DLSS, DirectX 12, launch options)
+  'gfx.title': 'Grafik',
+  'gfx.checking': 'Menyemak fail permainan…',
+  'gfx.dlssYes': 'Permainan ini menyokong DLSS',
+  'gfx.dlssFg': 'Permainan ini menyokong DLSS, termasuk Penjanaan Bingkai',
+  'gfx.dlssNo': 'Tiada fail DLSS ditemui dalam folder permainan ini',
+  'gfx.dlssUnknown': 'Tidak dapat menyemak folder permainan ini untuk DLSS',
+  'gfx.card.full': '{gpu}: DLSS dan Penjanaan Bingkai boleh digunakan.',
+  'gfx.card.noFg': '{gpu}: DLSS boleh digunakan; Penjanaan Bingkai perlukan kad RTX 40 atau lebih baharu.',
+  'gfx.card.none': 'Kad grafik PC ini tidak boleh guna DLSS (perlukan kad NVIDIA RTX).',
+  'gfx.inGame': 'Hidupkannya dalam tetapan grafik permainan.',
+  'gfx.dx12': 'Mula dalam DirectX 12',
+  'gfx.dx12.desc': 'Menambah {arg} apabila Levlo Boost memulakan permainan. Jika permainan tidak bermula, matikan ini.',
+  'gfx.dx12.descDlss': 'Permainan ini hanya menunjukkan DLSS, pengesanan sinar dan Penjanaan Bingkai dalam DirectX 12. Menambah {arg} apabila Levlo Boost memulakannya. Jika permainan tidak bermula, matikan ini.',
+  'gfx.args': 'Pilihan pelancaran',
+  'gfx.args.desc': 'Pilihan tambahan yang ditambah apabila Levlo Boost memulakan permainan.',
+  'gfx.steam': 'Steam memulakan permainan ini, jadi tetapkan DirectX 12 atau pilihan pelancaran dalam Steam: klik kanan permainan → Sifat → Pilihan pelancaran.',
+  'gfx.platform': 'Pelancar permainan ini sendiri yang memulakannya, jadi tetapkan DirectX 12 atau pilihan pelancaran di sana.',
+  'gfx.openNvidia': 'Buka NVIDIA app',
+  'tip.dlssGpu': 'Permainan ini ada DLSS, tetapi akan berjalan pada grafik terbina dalam, di mana DLSS tidak berfungsi. Hidupkan “Paksa guna GPU khusus” dalam Tetapan.',
+  'tip.dx12': 'Permainan ini hanya menunjukkan DLSS dalam DirectX 12. Hidupkan “Mula dalam DirectX 12” dalam pilihan permainan.'
 }

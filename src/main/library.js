@@ -81,6 +81,8 @@ export function decorate(games) {
       heroPath: m.heroPath || null,
       hidden: !!m.hidden,
       skipOptimize: !!m.skipOptimize,
+      dx12: !!m.dx12,
+      launchArgs: m.launchArgs || '',
       playtimeSec: m.playtimeSec || 0,
       lastPlayed: m.lastPlayed || 0
     }

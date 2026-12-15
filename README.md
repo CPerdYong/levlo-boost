@@ -14,7 +14,7 @@ App languages: **English, Bahasa Melayu, 中文**. It follows your Windows displ
 
 ### Download
 
-Get the latest version from [Releases](https://github.com/CPerdYong/levlo-boost/releases). The app isn't code-signed yet, so Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**. Free code signing through the SignPath Foundation program is on the way: see the [code signing policy](CODE_SIGNING_POLICY.md).
+Get the latest version from [Releases](https://github.com/CPerdYong/levlo-boost/releases). The app isn't code-signed yet, so Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**. Code signing is planned: see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Screenshots
 
@@ -65,6 +65,14 @@ After each game you get a summary you can copy or save as an image:
 - Controller: D-pad or left stick to choose, A to play, B to go back, Start for Settings (any connected controller works)
 - A game's **···** menu: rename, change cover or background, open its folder, hide the game
 
+### What's new in 0.6.1
+
+- Your PC shows the RAM that's installed (24 GB), not the slightly lower amount left after built-in graphics takes its share
+- Adding games from desktop shortcuts skips Steam tools like Wallpaper Engine and SteamVR, same as the Steam scan
+- **Graphics** in each game's options: shows whether the game has DLSS (and Frame Generation) from its files, and what your graphics card can use
+- **Start in DirectX 12** for games Levlo Boost starts itself. Zenless Zone Zero only shows DLSS, ray tracing and Frame Generation in DirectX 12, so Levlo adds its `-use-d3d12` option for you
+- **Launch options** per game, and a warning before a DLSS game if it would run on the built-in graphics (DLSS needs the NVIDIA card)
+
 ### What's new in 0.6.0
 
 - **Your PC** (Settings): Levlo Boost checks whether this is a laptop or desktop, plus RAM, graphics cards, display and drives, and sets the tweaks that suit it, each with a one-line reason. Switches you change yourself stay the way you set them; **Use recommended settings** applies all suggestions
@@ -112,6 +120,7 @@ src/main/
   optimizer.js      the steps before a game, and restoring afterwards
   session.js        launch → detect the process → wait for exit → restore
   specs.js          what kind of PC this is, the settings that suit it, and tips
+  graphics.js       DLSS detection, DirectX 12 and launch options per game
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
 src/shared/         used by both sides: i18n.js + locales/ (en / ms / zh), hotkey.js (shortcut rules), names.js (game names per language)
 src/preload/        the safe API the interface uses
@@ -146,7 +155,7 @@ The display font [Bungee](https://github.com/djrrb/Bungee), which the Levlo mark
 
 ### 下载
 
-在 [Releases](https://github.com/CPerdYong/levlo-boost/releases) 下载最新版本。安装包还没有数字签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**。正在申请 SignPath Foundation 的免费代码签名，详见 [代码签名政策](CODE_SIGNING_POLICY.md)。
+在 [Releases](https://github.com/CPerdYong/levlo-boost/releases) 下载最新版本。安装包还没有数字签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**。代码签名还在计划中，详见 [代码签名政策](CODE_SIGNING_POLICY.md)。
 
 ### 截图
 
@@ -199,6 +208,14 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 - 手柄：方向键或左摇杆选择，A 启动，B 返回，Start 打开设置（任何一个已连接的手柄都可以）
 - 游戏的「···」菜单：改名、换封面或背景、打开所在文件夹、隐藏游戏
 
+### 0.6.1 更新
+
+- “这台电脑”显示实际安装的内存（如 24 GB），而不是核显占用一部分后剩下的数字
+- 从桌面快捷方式添加游戏时，会跳过 Wallpaper Engine、SteamVR 等 Steam 工具，和 Steam 扫描一致
+- 游戏选项里新增 **图形**：根据游戏文件显示是否支持 DLSS（和帧生成），以及你的显卡能用什么
+- 由 Levlo Boost 启动的游戏可以 **用 DirectX 12 启动**。绝区零只有在 DirectX 12 下才有 DLSS、光线追踪和帧生成，Levlo 会自动加上 `-use-d3d12`
+- 每个游戏可设置 **启动参数**；DLSS 游戏如果会在核显上运行，开始前会提醒（DLSS 需要 NVIDIA 显卡）
+
 ### 0.6.0 更新
 
 - **这台电脑**（设置）：检查是笔记本还是台式机、内存、显卡、显示器和硬盘，自动设置适合它的优化项，每项都写明原因。你自己改过的开关保持不变；点 **使用推荐设置** 一次套用全部建议
@@ -246,6 +263,7 @@ src/main/
   optimizer.js      启动前优化 + 恢复
   session.js        启动 → 检测进程 → 等待退出 → 恢复
   specs.js          这台电脑的配置、适合它的设置和提示
+  graphics.js       每个游戏的 DLSS 检测、DirectX 12 和启动参数
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
 src/shared/         主进程和界面共用：i18n.js + locales/（en / ms / zh）、hotkey.js（快捷键规则）、names.js（游戏的各语言名字）
 src/preload/        给界面用的安全 API

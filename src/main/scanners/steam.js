@@ -3,8 +3,8 @@ import path from 'path'
 import { parseVdf, getCI, exists, isDir, findExes, exeBase } from './util.js'
 import { ps, isWin } from '../sys.js'
 
-const SKIP_APPIDS = new Set(['228980', '1070560', '1391110', '1628350', '1493710', '1826330', '250820', '431960'])
-const SKIP_NAME = /wallpaper engine|redistributable|steamworks|proton|steam linux runtime|steamvr|soundtrack|dedicated server|sdk$/i
+export const SKIP_APPIDS = new Set(['228980', '1070560', '1391110', '1628350', '1493710', '1826330', '250820', '431960'])
+export const SKIP_NAME = /wallpaper engine|redistributable|steamworks|proton|steam linux runtime|steamvr|soundtrack|dedicated server|sdk$/i
 
 const CDN = [
   (id, f) => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${id}/${f}`,

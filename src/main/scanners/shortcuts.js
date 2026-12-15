@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { app, shell } from 'electron'
 import { exists, exeBase, normPath } from './util.js'
+import { SKIP_APPIDS, SKIP_NAME } from './steam.js'
 
 const GAME_PATH = /steamapps|epic games|hoyoplay|riot games|ubisoft|gog galaxy[\\/]games|ea games|origin games|xboxgames|wuthering|genshin|star ?rail|zenless|tencent|wegame|garena|[\\/]games?[\\/]/i
 const NOT_GAME = /unins|uninstall|setup|readme|manual|help|website|support|launcher\.exe$|updater|config|settings|卸载/i
@@ -102,9 +103,14 @@ export function shortcutToGame(sc) {
   }
 }
 
-function looksLikeGame(sc) {
+export function looksLikeGame(sc) {
   if (NOT_GAME.test(sc.name)) return false
-  if (sc.kind === 'uri') return /^(steam:\/\/rungameid|com\.epicgames\.launcher:\/\/apps)/i.test(sc.target)
+  if (sc.kind === 'uri') {
+    // Steam 工具（Wallpaper Engine、SteamVR…）不是游戏：和 Steam 扫描用同一份名单
+    const steam = sc.target.match(/^steam:\/\/rungameid\/(\d+)/i)
+    if (steam && (SKIP_APPIDS.has(steam[1]) || SKIP_NAME.test(sc.name))) return false
+    return /^(steam:\/\/rungameid|com\.epicgames\.launcher:\/\/apps)/i.test(sc.target)
+  }
   if (PLATFORM_EXE.test(sc.target)) return false
   if (NOT_GAME.test(path.basename(sc.target))) return false
   return GAME_PATH.test(sc.target)

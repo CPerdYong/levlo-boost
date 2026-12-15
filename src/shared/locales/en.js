@@ -439,5 +439,27 @@ export default {
   'note.tuned.body': '{list}. You can change this in Settings.',
   'tuned.on': 'on',
   'tuned.off': 'off',
-  'tuned.item': '{name}: {state}'
+  'tuned.item': '{name}: {state}',
+
+  // 0.6.1: graphics (DLSS, DirectX 12, launch options)
+  'gfx.title': 'Graphics',
+  'gfx.checking': "Checking the game's files…",
+  'gfx.dlssYes': 'This game supports DLSS',
+  'gfx.dlssFg': 'This game supports DLSS, including Frame Generation',
+  'gfx.dlssNo': "No DLSS files found in this game's folder",
+  'gfx.dlssUnknown': "Couldn't check this game's folder for DLSS",
+  'gfx.card.full': '{gpu}: DLSS and Frame Generation both work.',
+  'gfx.card.noFg': '{gpu}: DLSS works; Frame Generation needs an RTX 40 card or newer.',
+  'gfx.card.none': "This PC's graphics card can't use DLSS (it needs an NVIDIA RTX card).",
+  'gfx.inGame': "Turn it on in the game's graphics settings.",
+  'gfx.dx12': 'Start in DirectX 12',
+  'gfx.dx12.desc': "Adds {arg} when Levlo Boost starts the game. If the game won't start, turn this off.",
+  'gfx.dx12.descDlss': "This game only shows DLSS, ray tracing and Frame Generation in DirectX 12. Adds {arg} when Levlo Boost starts it. If the game won't start, turn this off.",
+  'gfx.args': 'Launch options',
+  'gfx.args.desc': 'Extra options added when Levlo Boost starts the game.',
+  'gfx.steam': 'Steam starts this game, so set DirectX 12 or launch options in Steam: right-click the game → Properties → Launch options.',
+  'gfx.platform': "This game's own launcher starts it, so set DirectX 12 or launch options there.",
+  'gfx.openNvidia': 'Open NVIDIA app',
+  'tip.dlssGpu': "This game uses DLSS, but it would run on the built-in graphics, where DLSS doesn't work. Turn on “Force the dedicated GPU” in Settings.",
+  'tip.dx12': "This game only shows DLSS in DirectX 12. Turn on “Start in DirectX 12” in the game's options."
 }

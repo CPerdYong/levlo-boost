@@ -19,6 +19,8 @@ const SCAN_PS = [
   '$o.chassis=@(Get-CimInstance Win32_SystemEnclosure | ForEach-Object { $_.ChassisTypes });',
   '$o.battery=[bool](Get-CimInstance Win32_Battery);',
   '$o.cores=[int](Get-CimInstance Win32_Processor | Measure-Object NumberOfCores -Sum).Sum;',
+  // installed RAM (the memory sticks): Windows reports less when built-in graphics reserves some (24 GB shows as 23)
+  '$o.ramBytes=[double](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum;',
   '$o.gpus=@(Get-CimInstance Win32_VideoController | ForEach-Object { [string]$_.Name });',
   // highest refresh rate each monitor supports (may be empty without the right driver)
   "$o.maxHz=@(Get-CimInstance -Namespace 'root/wmi' -ClassName WmiMonitorListedSupportedSourceModes | ForEach-Object {",
@@ -63,7 +65,9 @@ export function parseSpecs(raw, env) {
     const m = String(d?.media || '').toUpperCase()
     drives[L] = m === 'HDD' ? 'HDD' : m === 'SSD' || m === 'SCM' ? 'SSD' : ''
   }
-  const ramGb = Math.max(1, Math.round((env.totalmem || 0) / GB))
+  // installed RAM if the scan read it; else what Windows can use (a little less with built-in graphics)
+  const installed = Number(r.ramBytes) > 0 && Number(r.ramBytes) >= (env.totalmem || 0) * 0.9 ? Number(r.ramBytes) : env.totalmem || 0
+  const ramGb = Math.max(1, Math.round(installed / GB))
   const cores = Number(r.cores) > 0 ? Number(r.cores) : Math.max(1, Math.round((env.logical || 2) / 2))
   const specs = {
     laptop: !!r.battery || chassis.some((c) => LAPTOP_CHASSIS.has(c)),

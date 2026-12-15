@@ -15,6 +15,7 @@ import { resolveLang, translate, translateMsg } from '../shared/i18n.js'
 import { isAdmin, isWin, ps, psValue } from './sys.js'
 import { metrics } from './metrics.js'
 import { DEFAULT_HUD_KEY, checkHotkey, isValidHotkey } from '../shared/hotkey.js'
+import { graphicsInfo, dlssTips, withLaunchOptions, cleanLaunchArgs } from './graphics.js'
 import { scanSpecs, cachedSpecs, recommend, tune, releaseChanged, checks, onBatteryNow, displayNow } from './specs.js'
 
 // 只允许运行一个 Levlo Boost：第二个实例立即退出（app.exit 不会再往下执行任何初始化，也不会多出一个托盘图标）
@@ -363,6 +364,13 @@ async function refreshSpecs() {
   return sp
 }
 
+/** NVIDIA app（选择 DLSS 版本和模式的地方）；没装就返回 null */
+function nvidiaAppPath() {
+  if (!isWin) return null
+  const p = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'NVIDIA Corporation', 'NVIDIA app', 'CEF', 'NVIDIA app.exe')
+  return fs.existsSync(p) ? p : null
+}
+
 function specsView(sp) {
   const games = decorate(cachedGames()).filter((g) => !g.hidden)
   const display = displayNow()
@@ -389,11 +397,20 @@ function registerIpc() {
   ipcMain.handle('lib:cached', () => decorate(cachedGames()))
   ipcMain.handle('lib:scan', async () => decorate(await scanAll(settingsStore.get().sources)))
   ipcMain.handle('lib:patch', (_e, id, patch) => {
-    const allowed = ['name', 'coverPath', 'heroPath', 'hidden', 'skipOptimize', 'mainExe', 'learnedNames', 'learnedExes']
+    const allowed = ['name', 'coverPath', 'heroPath', 'hidden', 'skipOptimize', 'mainExe', 'learnedNames', 'learnedExes', 'dx12', 'launchArgs']
     if (patch?.mainExe && !/\.exe$/i.test(patch.mainExe)) delete patch.mainExe
+    if (patch && 'dx12' in patch) patch.dx12 = !!patch.dx12
+    if (patch && 'launchArgs' in patch) patch.launchArgs = cleanLaunchArgs(patch.launchArgs)
     const clean = Object.fromEntries(Object.entries(patch || {}).filter(([k]) => allowed.includes(k)))
     patchMeta(id, clean)
     return decorate(cachedGames())
+  })
+  /** 游戏的“图形”部分：有没有 DLSS、显卡支持什么、DirectX 12 / 启动参数 */
+  ipcMain.handle('lib:graphics', async (_e, id) => {
+    const g = decorate(cachedGames()).find((x) => x.id === id)
+    if (!g) return null
+    const info = await graphicsInfo(g, { specs: cachedSpecs(), optimize: settingsStore.get().optimize })
+    return { ...info, nvidiaApp: !!nvidiaAppPath() }
   })
   ipcMain.handle('lib:remove', (_e, id) => {
     removeGame(id)
@@ -526,6 +543,10 @@ function registerIpc() {
     return { changed: changed.length, view: specsView(sp) }
   })
   ipcMain.handle('sys:openDisplaySettings', () => (isWin ? shell.openExternal('ms-settings:display-advanced') : null))
+  ipcMain.handle('sys:openNvidiaApp', async () => {
+    const p = nvidiaAppPath()
+    return p ? !(await shell.openPath(p)) : false
+  })
   ipcMain.handle('metrics:last', () => metrics.last || null)
 
   // ---------- 撤销显卡设置 ----------
@@ -586,7 +607,13 @@ function registerIpc() {
     let unknownNoticed = false
     // 开始前的提示（LB-33）：笔记本没插电、屏幕刷新率没开满、游戏装在机械硬盘上。只提示，不改任何东西
     const tips = checks(cachedSpecs(), { battery: onBatteryNow(), display: displayNow(), game: g })
+    // DLSS：游戏会跑在核显上、或者 ZZZ 这类要 DirectX 12 才有 DLSS 的游戏没开 DirectX 12
+    try {
+      tips.push(...dlssTips(g, await graphicsInfo(g, { specs: cachedSpecs(), optimize: settings.optimize })))
+    } catch {}
     if (tips.length) send('launch:event', { gameId: id, phase: 'optimizing', tips })
+    // 用户为这个游戏选的 DirectX 12 / 启动参数（只对 Levlo 自己启动的程序有效）
+    const toLaunch = await withLaunchOptions(g).catch(() => g)
     const onEvent = (ev) => {
       // 实时性能数据：启动时先看整机，检测到游戏进程后再加上游戏本身的占用
       if (ev.phase === 'launching' && settings.metrics?.enabled !== false) metrics.start([])
@@ -618,7 +645,7 @@ function registerIpc() {
         if (settings.minimizeOnLaunch) showWindow()
       }
     }
-    startSession(g, settings, onEvent).catch((err) =>
+    startSession(toLaunch, settings, onEvent).catch((err) =>
       onEvent({ phase: 'error', message: err.code ? { k: err.code } : String(err.message || err) })
     )
     return { ok: true }

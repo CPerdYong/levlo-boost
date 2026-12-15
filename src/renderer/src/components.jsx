@@ -330,6 +330,81 @@ export function DesktopPicker({ onClose, onAdded }) {
   )
 }
 
+/** 游戏的“图形”部分：有没有 DLSS、显卡支持什么、DirectX 12、启动参数 */
+function GraphicsSection({ game, patch }) {
+  const t = useT()
+  const [info, setInfo] = useState(null)
+  const [args, setArgs] = useState(game.launchArgs || '')
+  useEffect(() => {
+    let live = true
+    api.lib
+      .graphics(game.id)
+      .then((i) => live && setInfo(i || false))
+      .catch(() => live && setInfo(false))
+    return () => {
+      live = false
+    }
+  }, [game.id])
+  const f = info?.folder
+  return (
+    <section className="gfx" aria-labelledby="gfx-title">
+      <h3 id="gfx-title">{t('gfx.title')}</h3>
+      {info === null && <p className="muted small">{t('gfx.checking')}</p>}
+      {info && (
+        <>
+          <p className="gfx-line">
+            <span className={`gfx-chip ${f?.dlss ? 'on' : ''}`}>DLSS</span>
+            <span>{f?.dlss ? t(f.frameGen ? 'gfx.dlssFg' : 'gfx.dlssYes') : t(f?.scanned ? 'gfx.dlssNo' : 'gfx.dlssUnknown')}</span>
+          </p>
+          {f?.dlss && (
+            <p className="muted small">
+              {info.card
+                ? [t(info.card.frameGen ? 'gfx.card.full' : 'gfx.card.noFg', { gpu: info.card.name }), t('gfx.inGame')].join(t.lang === 'zh' ? '' : ' ')
+                : t('gfx.card.none')}
+            </p>
+          )}
+          {info.gpuPrefOff && <p className="gfx-warn">{t('tip.dlssGpu')}</p>}
+          {info.canArgs && info.dx12Arg && (
+            <label className="switch-row">
+              <span>
+                {t('gfx.dx12')}
+                <small>{t(info.dlssNeedsDx12 ? 'gfx.dx12.descDlss' : 'gfx.dx12.desc', { arg: info.dx12Arg })}</small>
+              </span>
+              <Switch checked={game.dx12} onChange={(v) => patch({ dx12: v })} label={t('gfx.dx12')} />
+            </label>
+          )}
+          {info.canArgs ? (
+            <div className="field">
+              <label htmlFor="gfx-args">{t('gfx.args')}</label>
+              <div className="row">
+                <input
+                  id="gfx-args"
+                  value={args}
+                  placeholder="-windowed"
+                  spellCheck={false}
+                  maxLength={300}
+                  onChange={(e) => setArgs(e.target.value)}
+                />
+                <button className="btn" disabled={args.trim() === (game.launchArgs || '')} onClick={() => patch({ launchArgs: args })}>
+                  {t('btn.save')}
+                </button>
+              </div>
+              <p className="muted small">{t('gfx.args.desc')}</p>
+            </div>
+          ) : (
+            <p className="muted small">{t(game.source === 'steam' ? 'gfx.steam' : 'gfx.platform')}</p>
+          )}
+          {f?.dlss && info.card && info.nvidiaApp && (
+            <button className="btn small ghost" onClick={() => api.sys.openNvidiaApp()}>
+              {t('gfx.openNvidia')}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 export function GameMenu({ game, onClose, onChange }) {
   const t = useT()
   const [name, setName] = useState(game.displayName)
@@ -419,6 +494,7 @@ export function GameMenu({ game, onClose, onChange }) {
         )}
         {game.processNames?.length > 0 && <p className="muted small">{t('menu.watched', { list: t.list(game.processNames.slice(0, 6)) })}</p>}
       </div>
+      <GraphicsSection game={game} patch={patch} />
       <label className="switch-row">
         <span>
           {t('menu.skipOpt')}

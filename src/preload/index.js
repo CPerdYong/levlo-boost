@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
     scan: () => invoke('lib:scan'),
     patch: (id, patch) => invoke('lib:patch', id, patch),
     remove: (id) => invoke('lib:remove', id),
+    graphics: (id) => invoke('lib:graphics', id),
     addDialog: () => invoke('lib:addDialog'),
     addPaths: (files) => invoke('lib:addPaths', files),
     desktopShortcuts: () => invoke('lib:desktopShortcuts'),
@@ -61,7 +62,8 @@ contextBridge.exposeInMainWorld('api', {
     info: () => invoke('sys:info'),
     topProcesses: () => invoke('sys:topProcesses'),
     relaunchAdmin: () => invoke('sys:relaunchAdmin'),
-    openDisplaySettings: () => invoke('sys:openDisplaySettings')
+    openDisplaySettings: () => invoke('sys:openDisplaySettings'),
+    openNvidiaApp: () => invoke('sys:openNvidiaApp')
   },
   specs: {
     get: () => invoke('specs:get'),

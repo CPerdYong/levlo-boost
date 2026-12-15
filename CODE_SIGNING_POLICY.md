@@ -1,8 +1,8 @@
 # Code signing policy
 
-**Status:** Levlo Boost is applying to the [SignPath Foundation](https://signpath.org/) open-source program. Until the application is approved, releases are not signed and Windows may warn before running them.
+**Status:** Levlo Boost releases are not code-signed yet, so Windows may warn before running them.
 
-Once approved, Windows releases will use free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Signed files show **SignPath Foundation** as the publisher.
+Levlo Boost applied to the [SignPath Foundation](https://signpath.org/) open-source program in December 2026. The Foundation signs only for projects that are already widely known, so Levlo Boost will apply again once it has more users. If it's approved, Windows releases will use free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/), and signed files will show **SignPath Foundation** as the publisher.
 
 ## What gets signed
 
@@ -20,7 +20,7 @@ Once approved, Windows releases will use free code signing provided by [SignPath
 
 All team members use multi-factor authentication on GitHub and SignPath.
 
-## Release process
+## Release process (once signing is approved)
 
 1. A version tag (`v0.6.0`, `v0.7.0`, …) is pushed to this repository.
 2. The **Build Windows** workflow builds the app on a GitHub-hosted Windows runner and uploads the files.

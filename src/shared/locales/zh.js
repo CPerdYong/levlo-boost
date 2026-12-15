@@ -413,5 +413,27 @@ export default {
   'note.tuned.body': '{list}。可以在“设置”里修改。',
   'tuned.on': '开启',
   'tuned.off': '关闭',
-  'tuned.item': '{name}：{state}'
+  'tuned.item': '{name}：{state}',
+
+  // 0.6.1: graphics (DLSS, DirectX 12, launch options)
+  'gfx.title': '图形',
+  'gfx.checking': '正在检查游戏文件…',
+  'gfx.dlssYes': '这个游戏支持 DLSS',
+  'gfx.dlssFg': '这个游戏支持 DLSS，包括帧生成',
+  'gfx.dlssNo': '游戏文件夹里没有找到 DLSS 文件',
+  'gfx.dlssUnknown': '无法检查这个游戏的文件夹',
+  'gfx.card.full': '{gpu}：DLSS 和帧生成都能用。',
+  'gfx.card.noFg': '{gpu}：可以用 DLSS；帧生成需要 RTX 40 系列或更新的显卡。',
+  'gfx.card.none': '这台电脑的显卡不能用 DLSS（需要 NVIDIA RTX 显卡）。',
+  'gfx.inGame': '在游戏的画面设置里开启。',
+  'gfx.dx12': '用 DirectX 12 启动',
+  'gfx.dx12.desc': '由 Levlo Boost 启动时加上 {arg}。如果游戏打不开，就关掉这个。',
+  'gfx.dx12.descDlss': '这个游戏只有在 DirectX 12 下才有 DLSS、光线追踪和帧生成。由 Levlo Boost 启动时加上 {arg}。如果游戏打不开，就关掉这个。',
+  'gfx.args': '启动参数',
+  'gfx.args.desc': '由 Levlo Boost 启动游戏时附加的参数。',
+  'gfx.steam': '这个游戏由 Steam 启动，DirectX 12 或启动参数请在 Steam 里设置：右键游戏 → 属性 → 启动选项。',
+  'gfx.platform': '这个游戏由它自己的启动器启动，DirectX 12 或启动参数请在那里设置。',
+  'gfx.openNvidia': '打开 NVIDIA App',
+  'tip.dlssGpu': '这个游戏有 DLSS，但会在核显上运行，DLSS 用不了。请在“设置”里开启“强制使用独立显卡”。',
+  'tip.dx12': '这个游戏只有在 DirectX 12 下才有 DLSS。请在游戏的选项里开启“用 DirectX 12 启动”。'
 }
