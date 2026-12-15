@@ -14,7 +14,7 @@ App languages: **English, Bahasa Melayu, 中文**. It follows your Windows displ
 
 ### Download
 
-Get the latest version from [Releases](https://github.com/CPerdYong/levlo-boost/releases). The app isn't code-signed yet, so Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**.
+Get the latest version from [Releases](https://github.com/CPerdYong/levlo-boost/releases). The app isn't code-signed yet, so Windows may show "Windows protected your PC" the first time: click **More info → Run anyway**. Free code signing through the SignPath Foundation program is on the way: see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Screenshots
 
@@ -146,7 +146,7 @@ The display font [Bungee](https://github.com/djrrb/Bungee), which the Levlo mark
 
 ### 下载
 
-在 [Releases](https://github.com/CPerdYong/levlo-boost/releases) 下载最新版本。安装包还没有数字签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**。
+在 [Releases](https://github.com/CPerdYong/levlo-boost/releases) 下载最新版本。安装包还没有数字签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”，点 **更多信息 → 仍要运行**。正在申请 SignPath Foundation 的免费代码签名，详见 [代码签名政策](CODE_SIGNING_POLICY.md)。
 
 ### 截图
 
