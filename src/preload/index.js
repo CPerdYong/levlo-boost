@@ -22,7 +22,12 @@ contextBridge.exposeInMainWorld('api', {
     findExes: (id) => invoke('lib:findExes', id),
     scanFolder: () => invoke('lib:scanFolder'),
     openFolder: (id) => invoke('lib:openFolder', id),
-    icon: (id) => invoke('game:icon', id)
+    icon: (id) => invoke('game:icon', id),
+    onChange: (cb) => {
+      const h = (_e, list) => cb(list)
+      ipcRenderer.on('lib:changed', h)
+      return () => ipcRenderer.removeListener('lib:changed', h)
+    }
   },
   settings: {
     get: () => invoke('settings:get'),
@@ -63,7 +68,9 @@ contextBridge.exposeInMainWorld('api', {
     topProcesses: () => invoke('sys:topProcesses'),
     relaunchAdmin: () => invoke('sys:relaunchAdmin'),
     openDisplaySettings: () => invoke('sys:openDisplaySettings'),
-    openNvidiaApp: () => invoke('sys:openNvidiaApp')
+    openNvidiaApp: () => invoke('sys:openNvidiaApp'),
+    openGraphicsSettings: () => invoke('sys:openGraphicsSettings'),
+    displays: () => invoke('sys:displays')
   },
   specs: {
     get: () => invoke('specs:get'),

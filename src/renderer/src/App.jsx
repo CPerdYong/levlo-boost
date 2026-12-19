@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   api, heroSources, coverSources, logoSources, gameGradient, fmtPlaytime, fmtLastPlayed,
-  sourceLabel, FILTERS, matchFilter, OPT_STEPS
+  gameSource, filtersFor, categoriesIn, matchFilter, OPT_STEPS
 } from './util.js'
 import { Art, Tile, TitleBar, Clock, LaunchOverlay, DesktopPicker, GameMenu, FolderScan, Welcome } from './components.jsx'
+import { Tour } from './tour.jsx'
+import { Splash, splashWanted, rememberSplash } from './splash.jsx'
 import Settings from './Settings.jsx'
 import { LevloMark } from './brand.jsx'
 import { applyTheme } from './themes.js'
@@ -14,7 +16,12 @@ const EMPTY_LAUNCH = { phase: null, steps: [] }
 
 export default function App() {
   const [rawGames, setGames] = useState([])
+  // 启动动画：游戏库第一次读出来之前一直在（最多 1.8 秒）
+  const [splash, setSplash] = useState(splashWanted)
+  const [libReady, setLibReady] = useState(false)
   const [settings, setSettings] = useState(null)
+  // 从设置里点“再看一次教程”
+  const [tourAgain, setTourAgain] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
@@ -47,10 +54,17 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    api.lib.cached().then((g) => setGames(g))
+    api.lib
+      .cached()
+      .then((g) => setGames(g))
+      .finally(() => setLibReady(true))
+    // 自动分类在后台完成后，游戏列表会更新
+    const offLib = api.lib.onChange?.((list) => setGames(list))
     api.settings.get().then((s) => {
       applyTheme(s.theme)
       setSettings(s)
+      // 设置里关掉了启动动画（以前就关了，或者别的电脑同步来的）
+      if (s.splash === false) setSplash(false)
     })
     rescan()
     api.launch.session().then((s) => {
@@ -59,6 +73,7 @@ export default function App() {
         setLaunch({ phase: s.phase, steps: [], runningSince: s.runningSince || s.startedAt, ask: s.ask })
       }
     })
+    return () => offLib?.()
   }, [rescan])
 
   useEffect(() => {
@@ -121,8 +136,36 @@ export default function App() {
       .filter((g) => !q || g.displayName.toLowerCase().includes(q) || g.search.includes(q))
       .sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || a.displayName.localeCompare(b.displayName, t.tag))
   }, [games, filter, query, t])
+  // 选中的类别没有游戏了（类别被改掉或清空）→ 回到“全部”
+  useEffect(() => {
+    if (filter !== 'all' && !games.some((g) => !g.hidden && matchFilter(g, filter))) setFilter('all')
+  }, [games, filter])
 
   const selected = visible.find((g) => g.id === selId) || visible[0] || null
+
+  // 下次启动一开始就要知道要不要播启动动画（设置是异步读的）
+  useEffect(() => {
+    if (settings) rememberSplash(settings.splash)
+  }, [settings?.splash])
+
+  // 新手教程：欢迎页之后第一次回到游戏库时出现一次（设置里可以再看）；有别的窗口开着时先不出现
+  const tourOpen =
+    !splash &&
+    !!settings &&
+    settings.welcomeSeen &&
+    (tourAgain || !settings.tutorialDone) &&
+    view === 'home' &&
+    !overlayOpen &&
+    !menuFor &&
+    !picker &&
+    !addOpen &&
+    !folderScan
+
+  // 鼠标滚轮上下滚 → 游戏列左右移动（这一列没有滚动条，游戏多时鼠标也要能翻到后面）
+  const wheelRow = (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+    e.currentTarget.scrollLeft += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY
+  }
   const selIndex = selected ? visible.indexOf(selected) : -1
   const sessionActive = launch.phase && !['ended', 'error'].includes(launch.phase)
   const launchGame = games.find((g) => g.id === launchGameId)
@@ -164,7 +207,7 @@ export default function App() {
   // ---------- 键盘 ----------
   useEffect(() => {
     const h = (e) => {
-      if (view !== 'home' || menuFor || picker || addOpen || folderScan) return
+      if (view !== 'home' || menuFor || picker || addOpen || folderScan || tourOpen) return
       if (e.target.tagName === 'INPUT') {
         if (e.key === 'Escape') {
           setQuery('')
@@ -182,13 +225,15 @@ export default function App() {
       else if (e.key === 'Home') visible[0] && setSelId(visible[0].id)
       else if (e.key === 'End') visible.length && setSelId(visible[visible.length - 1].id)
       else if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // 这个键已经作为搜索的第一个字；不拦下的话，搜索框获得焦点后会再输入一次（"zen" 变成 "zzen"）
+        e.preventDefault()
         setShowSearch(true)
         setQuery(e.key)
       }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [view, menuFor, picker, addOpen, folderScan, overlayOpen, move, start, selected, visible])
+  }, [view, menuFor, picker, addOpen, folderScan, overlayOpen, tourOpen, move, start, selected, visible])
 
   // ---------- 手柄：任何一个已连接的标准手柄都可以操作 ----------
   const padRef = useRef({ move, start, selected, view, overlayOpen })
@@ -250,6 +295,7 @@ export default function App() {
               {t('nav.library')}
             </button>
             <button
+              data-tour="settings"
               className={view === 'settings' ? 'active' : ''}
               aria-current={view === 'settings' ? 'page' : undefined}
               onClick={() => setView('settings')}
@@ -276,6 +322,7 @@ export default function App() {
               />
             ) : (
               <button
+                data-tour="search"
                 className="icon-btn"
                 title={t('search.title')}
                 aria-label={t('search.title')}
@@ -348,8 +395,8 @@ export default function App() {
         {view === 'home' && (
           <main className="home">
             <div className="filters-bar">
-              <div className="filters" role="group" aria-label={t('filter.aria')}>
-                {FILTERS.map((f) => {
+              <div className="filters" data-tour="filters" role="group" aria-label={t('filter.aria')}>
+                {filtersFor(games).map((f) => {
                   const n = games.filter((g) => !g.hidden && matchFilter(g, f.key)).length
                   if (f.key !== 'all' && !n) return null
                   return (
@@ -367,13 +414,13 @@ export default function App() {
             </div>
 
             <div className="row-wrap">
-              <div className="tile-row">
+              <div className="tile-row" data-tour="library" onWheel={wheelRow}>
                 {visible.map((g) => (
                   <Tile
                     key={g.id}
                     game={g}
                     selected={selected?.id === g.id}
-                    label={t('tile.aria', { name: g.displayName, source: sourceLabel(g.source, t) })}
+                    label={t('tile.aria', { name: g.displayName, source: gameSource(g, t) })}
                     innerRef={(el) => (tileRefs.current[g.id] = el)}
                     onClick={() => setSelId(g.id)}
                     onDoubleClick={() => start(g)}
@@ -397,15 +444,15 @@ export default function App() {
                     fallback={<h1 className="game-title">{selected.displayName}</h1>}
                   />
                   <div className="meta">
-                    <span>{sourceLabel(selected.source, t)}</span>
+                    <span>{gameSource(selected, t)}</span>
                     <span>{t('detail.lastPlayed', { when: fmtLastPlayed(selected.lastPlayed, t) })}</span>
                     <span>{t('detail.playtime', { time: fmtPlaytime(selected.playtimeSec, t) })}</span>
                   </div>
                   <div className="actions">
-                    <button className="play-btn" onClick={() => start(selected)}>
+                    <button className="play-btn" data-tour="play" onClick={() => start(selected)}>
                       {sessionActive && launchGameId === selected.id ? t('detail.viewSession') : t('detail.play')}
                     </button>
-                    <button className="more-btn" onClick={() => setMenuFor(selected.id)} aria-label={t('detail.more')} title={t('detail.more')}>
+                    <button className="more-btn" data-tour="more" onClick={() => setMenuFor(selected.id)} aria-label={t('detail.more')} title={t('detail.more')}>
                       ···
                     </button>
                   </div>
@@ -446,7 +493,18 @@ export default function App() {
           </main>
         )}
 
-        {view === 'settings' && <Settings games={games} onGamesChange={setGames} onRescan={rescan} scanning={scanning} />}
+        {view === 'settings' && (
+          <Settings
+            games={games}
+            onGamesChange={setGames}
+            onRescan={rescan}
+            scanning={scanning}
+            onTutorial={() => {
+              setView('home')
+              setTourAgain(true)
+            }}
+          />
+        )}
 
         {overlayOpen && launchGame && launch.phase && (
           <LaunchOverlay
@@ -462,7 +520,7 @@ export default function App() {
           />
         )}
         {picker && <DesktopPicker onClose={() => setPicker(false)} onAdded={setGames} />}
-        {settings && !settings.welcomeSeen && (
+        {!splash && settings && !settings.welcomeSeen && (
           <Welcome
             language={settings.language || 'auto'}
             onLanguage={async (language) => setSettings(await api.settings.set({ ...settings, language }))}
@@ -474,8 +532,18 @@ export default function App() {
           />
         )}
         {folderScan && <FolderScan onClose={() => setFolderScan(false)} onAdded={setGames} />}
+        {splash && <Splash ready={libReady && !!settings} onDone={() => setSplash(false)} />}
+        {tourOpen && (
+          <Tour
+            hudKey={settings?.hud?.shortcut}
+            onDone={async () => {
+              setTourAgain(false)
+              if (!settings?.tutorialDone) setSettings(await api.settings.set({ ...settings, tutorialDone: true }))
+            }}
+          />
+        )}
         {menuFor && games.find((g) => g.id === menuFor) && (
-          <GameMenu game={games.find((g) => g.id === menuFor)} onClose={() => setMenuFor(null)} onChange={setGames} />
+          <GameMenu game={games.find((g) => g.id === menuFor)} categories={categoriesIn(games)} onClose={() => setMenuFor(null)} onChange={setGames} />
         )}
       </div>
     </I18nProvider>

@@ -1,11 +1,12 @@
 import {
-  app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Tray, Menu, nativeImage, screen, globalShortcut, Notification, clipboard
+  app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Tray, Menu, nativeImage, screen, globalShortcut, Notification, clipboard,
+  ClipboardItem
 } from 'electron'
 import path from 'path'
 import fs from 'fs'
 import { pathToFileURL } from 'url'
 import { settingsStore, stateStore, DEFAULT_SETTINGS } from './store.js'
-import { scanAll, decorate, cachedGames, addManualFromPath, patchMeta, removeGame, findGame, nameIn } from './library.js'
+import { scanAll, decorate, cachedGames, addManualFromPath, patchMeta, removeGame, findGame, nameIn, cleanCategory, allowedImagePaths } from './library.js'
 import { listDesktopShortcuts } from './scanners/shortcuts.js'
 import { normPath, findExesDetailed, exeBase } from './scanners/util.js'
 import { findGameExes } from './exefinder.js'
@@ -15,7 +16,9 @@ import { resolveLang, translate, translateMsg } from '../shared/i18n.js'
 import { isAdmin, isWin, ps, psValue } from './sys.js'
 import { metrics } from './metrics.js'
 import { DEFAULT_HUD_KEY, checkHotkey, isValidHotkey } from '../shared/hotkey.js'
-import { graphicsInfo, dlssTips, withLaunchOptions, cleanLaunchArgs } from './graphics.js'
+import { graphicsInfo, dlssTips, withLaunchOptions, withMonitor, cleanLaunchArgs } from './graphics.js'
+import { listDisplays, cleanScreen, findDisplay, unityMonitor, placeWindow } from './screens.js'
+import { autoCategorize } from './autocat.js'
 import { scanSpecs, cachedSpecs, recommend, tune, releaseChanged, checks, onBatteryNow, displayNow } from './specs.js'
 
 // 只允许运行一个 Levlo Boost：第二个实例立即退出（app.exit 不会再往下执行任何初始化，也不会多出一个托盘图标）
@@ -118,6 +121,14 @@ function showWindow() {
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+/** 在后台给游戏自动分类（不挡界面）；有变化再把新列表发给窗口 */
+function runAutoCategory(games) {
+  if (settingsStore.get().autoCategory === false) return
+  autoCategorize(games, { fetcher: (url, opts) => net.fetch(url, opts) })
+    .then((changed) => changed && send('lib:changed', decorate(cachedGames())))
+    .catch(() => {})
 }
 
 function loadRenderer(w, hash) {
@@ -314,7 +325,8 @@ function registerImageProtocol() {
   protocol.handle('levlo', (req) => {
     const u = new URL(req.url)
     const p = u.searchParams.get('p') || ''
-    if (!/\.(png|jpe?g|webp|gif|bmp|ico)$/i.test(p) || !fs.existsSync(p)) {
+    // 只开游戏库里的封面图（Steam 的封面、你自己选的封面 / 背景），不是任何图片都能开
+    if (!/\.(png|jpe?g|webp|gif|bmp|ico)$/i.test(p) || !allowedImagePaths().has(normPath(p)) || !fs.existsSync(p)) {
       return new Response('not found', { status: 404 })
     }
     return net.fetch(pathToFileURL(p).toString())
@@ -395,12 +407,18 @@ function registerIpc() {
   ipcMain.handle('win:close', () => win.close())
 
   ipcMain.handle('lib:cached', () => decorate(cachedGames()))
-  ipcMain.handle('lib:scan', async () => decorate(await scanAll(settingsStore.get().sources)))
+  ipcMain.handle('lib:scan', async () => {
+    const games = decorate(await scanAll(settingsStore.get().sources))
+    runAutoCategory(games)
+    return games
+  })
   ipcMain.handle('lib:patch', (_e, id, patch) => {
-    const allowed = ['name', 'coverPath', 'heroPath', 'hidden', 'skipOptimize', 'mainExe', 'learnedNames', 'learnedExes', 'dx12', 'launchArgs']
+    const allowed = ['name', 'coverPath', 'heroPath', 'hidden', 'skipOptimize', 'mainExe', 'learnedNames', 'learnedExes', 'dx12', 'launchArgs', 'category', 'screen']
     if (patch?.mainExe && !/\.exe$/i.test(patch.mainExe)) delete patch.mainExe
     if (patch && 'dx12' in patch) patch.dx12 = !!patch.dx12
     if (patch && 'launchArgs' in patch) patch.launchArgs = cleanLaunchArgs(patch.launchArgs)
+    if (patch && 'category' in patch) patch.category = cleanCategory(patch.category)
+    if (patch && 'screen' in patch) patch.screen = cleanScreen(patch.screen)
     const clean = Object.fromEntries(Object.entries(patch || {}).filter(([k]) => allowed.includes(k)))
     patchMeta(id, clean)
     return decorate(cachedGames())
@@ -514,7 +532,13 @@ function registerIpc() {
     if (next?.hud && next.hud.shortcut !== '' && !validKey(next.hud.shortcut)) next.hud.shortcut = DEFAULT_HUD_KEY
     if (next && !['auto', 'en', 'zh', 'ms'].includes(next.language)) next.language = 'auto'
     // 用户自己拨过的开关，Levlo 以后不再按电脑配置去改它（LB-32）
-    const saved = settingsStore.set(releaseChanged(settingsStore.get(), next))
+    const before = settingsStore.get()
+    const saved = settingsStore.set(releaseChanged(before, next))
+    // 自动分类刚打开 → 马上分一次；打开或关掉都要刷新游戏列表
+    if (before.autoCategory !== saved.autoCategory) {
+      send('lib:changed', decorate(cachedGames()))
+      if (saved.autoCategory) runAutoCategory(decorate(cachedGames()))
+    }
     return applySettings(saved)
   })
   ipcMain.handle('hud:toggle', () => toggleHud())
@@ -543,6 +567,8 @@ function registerIpc() {
     return { changed: changed.length, view: specsView(sp) }
   })
   ipcMain.handle('sys:openDisplaySettings', () => (isWin ? shell.openExternal('ms-settings:display-advanced') : null))
+  ipcMain.handle('sys:displays', () => listDisplays())
+  ipcMain.handle('sys:openGraphicsSettings', () => (isWin ? shell.openExternal('ms-settings:display-advancedgraphics') : null))
   ipcMain.handle('sys:openNvidiaApp', async () => {
     const p = nvidiaAppPath()
     return p ? !(await shell.openPath(p)) : false
@@ -557,11 +583,21 @@ function registerIpc() {
   // ---------- 分享本次概况的图片 ----------
   const pngFromDataUrl = (url) =>
     typeof url === 'string' && url.startsWith('data:image/png;base64,') ? nativeImage.createFromDataURL(url) : null
-  ipcMain.handle('share:copyImage', (_e, url) => {
+  ipcMain.handle('share:copyImage', async (_e, url) => {
     const img = pngFromDataUrl(url)
     if (!img || img.isEmpty()) return false
-    clipboard.writeImage(img)
-    return true
+    try {
+      // Electron 44 起没有 clipboard.writeImage 了：改用 clipboard.write + ClipboardItem（异步）
+      if (typeof ClipboardItem === 'function') {
+        const png = new Uint8Array(img.toPNG())
+        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })])
+      } else {
+        clipboard.writeImage(img)
+      }
+      return true
+    } catch {
+      return false
+    }
   })
   ipcMain.handle('share:saveImage', async (_e, url, name) => {
     const img = pngFromDataUrl(url)
@@ -611,13 +647,24 @@ function registerIpc() {
     try {
       tips.push(...dlssTips(g, await graphicsInfo(g, { specs: cachedSpecs(), optimize: settings.optimize })))
     } catch {}
+    // 在哪个屏幕玩：接了多个屏幕、这个游戏选过屏幕时才管
+    const displays = listDisplays()
+    const target = g.screen && displays.length > 1 ? findDisplay(g.screen, displays) : null
+    if (g.screen && displays.length > 1 && !target) tips.push({ id: 'screenMissing', k: 'tip.screenMissing' })
     if (tips.length) send('launch:event', { gameId: id, phase: 'optimizing', tips })
     // 用户为这个游戏选的 DirectX 12 / 启动参数（只对 Levlo 自己启动的程序有效）
-    const toLaunch = await withLaunchOptions(g).catch(() => g)
+    let toLaunch = await withLaunchOptions(g).catch(() => g)
+    if (target) toLaunch = await withMonitor(toLaunch, unityMonitor(target, displays)).catch(() => toLaunch)
+    let placing = false
     const onEvent = (ev) => {
       // 实时性能数据：启动时先看整机，检测到游戏进程后再加上游戏本身的占用
       if (ev.phase === 'launching' && settings.metrics?.enabled !== false) metrics.start([])
       if (ev.phase === 'running' && ev.process) metrics.setTarget([ev.process])
+      // 游戏开起来后，窗口不在选的屏幕上就移过去（在后台做，不挡别的）
+      if (ev.phase === 'running' && target && !placing) {
+        placing = true
+        placeWindow(g.processNames, target).catch(() => {})
+      }
       if (ev.phase === 'running' || ev.phase === 'unknown') {
         showHud()
         registerHudKey()

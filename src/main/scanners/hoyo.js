@@ -6,18 +6,21 @@ import { isDir, exists, driveRoots, normPath } from './util.js'
 import { ps, isWin } from '../sys.js'
 
 // names: 每种界面语言用的名字（LB-31）；马来文界面用英文名
+// launcher: 游戏角上显示的启动器；category: 默认类别（用户可以在游戏选项里改）
 export const KNOWN_GAMES = [
-  { key: 'genshin', names: { en: 'Genshin Impact', zh: '原神' }, exes: ['GenshinImpact.exe', 'YuanShen.exe'], color: ['#3b5ba5', '#c9a66b'] },
-  { key: 'starrail', names: { en: 'Honkai: Star Rail', zh: '崩坏：星穹铁道' }, exes: ['StarRail.exe'], color: ['#1f2a5a', '#9b7ad8'] },
-  { key: 'zzz', names: { en: 'Zenless Zone Zero', zh: '绝区零' }, exes: ['ZenlessZoneZero.exe'], color: ['#111111', '#d7f205'] },
-  { key: 'honkai3', names: { en: 'Honkai Impact 3rd', zh: '崩坏3' }, exes: ['BH3.exe'], color: ['#2b1d4a', '#e05a8a'] },
+  { key: 'genshin', names: { en: 'Genshin Impact', zh: '原神' }, exes: ['GenshinImpact.exe', 'YuanShen.exe'], color: ['#3b5ba5', '#c9a66b'], launcher: 'HoYoPlay', category: 'gacha' },
+  { key: 'starrail', names: { en: 'Honkai: Star Rail', zh: '崩坏：星穹铁道' }, exes: ['StarRail.exe'], color: ['#1f2a5a', '#9b7ad8'], launcher: 'HoYoPlay', category: 'gacha' },
+  { key: 'zzz', names: { en: 'Zenless Zone Zero', zh: '绝区零' }, exes: ['ZenlessZoneZero.exe'], color: ['#111111', '#d7f205'], launcher: 'HoYoPlay', category: 'gacha' },
+  { key: 'honkai3', names: { en: 'Honkai Impact 3rd', zh: '崩坏3' }, exes: ['BH3.exe'], color: ['#2b1d4a', '#e05a8a'], launcher: 'HoYoPlay', category: 'gacha' },
   {
     key: 'wuwa',
     names: { en: 'Wuthering Waves', zh: '鸣潮' },
     exes: ['Wuthering Waves.exe'],
     extra: ['Client\\Binaries\\Win64\\Client-Win64-Shipping.exe'],
     processNames: ['Client-Win64-Shipping'],
-    color: ['#0e1b2b', '#d9c48a']
+    color: ['#0e1b2b', '#d9c48a'],
+    launcher: 'Kuro Games',
+    category: 'gacha'
   }
 ]
 
@@ -40,9 +43,17 @@ export const PROCESS_HINTS = [
 ]
 
 /** 已知游戏的各语言名字（按游戏 id，旧版本缓存里的游戏也能用） */
-export function knownNames(id) {
+function knownGame(id) {
   const m = /^hoyo:(.+)$/.exec(String(id || ''))
-  return (m && KNOWN_GAMES.find((g) => g.key === m[1])?.names) || null
+  return (m && KNOWN_GAMES.find((g) => g.key === m[1])) || null
+}
+export function knownNames(id) {
+  return knownGame(id)?.names || null
+}
+/** 启动器和默认类别；以前扫描缓存里没有这两项的游戏也能补上 */
+export function knownInfo(id) {
+  const g = knownGame(id)
+  return g ? { launcher: g.launcher || null, category: g.category || '' } : null
 }
 
 async function uninstallLocations() {
@@ -143,7 +154,9 @@ export async function scanKnown(opts = {}) {
       processNames: [...g.exes.map((e) => e.replace(/\.exe$/i, '')), ...(g.processNames || [])],
       launch: { type: 'exe', path: exe, cwd: installDir },
       art: { cover: [], hero: [], logo: [] },
-      color: g.color
+      color: g.color,
+      launcher: g.launcher || null,
+      category: g.category || ''
     })
   }
   return games

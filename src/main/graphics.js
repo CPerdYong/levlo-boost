@@ -6,6 +6,7 @@
 import fs from 'fs'
 import path from 'path'
 import { normPath } from './scanners/util.js'
+import { run, isWin } from './sys.js'
 
 const fsp = fs.promises
 
@@ -122,6 +123,16 @@ export async function withLaunchOptions(game) {
   return { ...game, launch: { ...game.launch, args: launchArgs(game, folder) } }
 }
 
+/** Unity games started by Levlo: add Unity's -monitor N so the game opens on the chosen screen */
+export async function withMonitor(game, n) {
+  if (!n || !canPassArgs(game)) return game
+  const cur = game.launch.args || ''
+  if (/(^|\s)-monitor\s/i.test(` ${cur} `)) return game
+  const folder = await scanGameFolder(game.installDir || game.launch.cwd)
+  if (folder.engine !== 'unity') return game
+  return { ...game, launch: { ...game.launch, args: [cur, `-monitor ${n}`].filter(Boolean).join(' ') } }
+}
+
 /**
  * What this PC's NVIDIA card can use, from the PC scan.
  * { name, dlss, frameGen, multiFrameGen } or null without an NVIDIA RTX card.
@@ -140,6 +151,27 @@ export function cardDlss(specs) {
   }
 }
 
+/**
+ * Windows' Hardware-accelerated GPU scheduling. Frame Generation in games like Zenless Zone Zero needs it.
+ * Registry HwSchMode: 2 = on, 1 = off. Missing or anything else: unknown (null), so Levlo says nothing.
+ */
+export function parseHags(out) {
+  const m = /HwSchMode\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(String(out || ''))
+  if (!m) return null
+  const v = parseInt(m[1], 16)
+  return v === 2 ? 'on' : v === 1 ? 'off' : null
+}
+
+let hagsCache = null
+export async function readHags() {
+  if (!isWin) return null
+  if (hagsCache && Date.now() - hagsCache.at < 60 * 1000) return hagsCache.value
+  const r = await run('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers', '/v', 'HwSchMode'], { timeout: 5000 })
+  const value = r.ok ? parseHags(r.stdout) : null
+  hagsCache = { at: Date.now(), value }
+  return value
+}
+
 /** Everything the game's Graphics section and the start-of-game tips need */
 export async function graphicsInfo(game, { specs = null, optimize = {} } = {}) {
   const folder = await scanGameFolder(game?.installDir || game?.launch?.cwd)
@@ -152,7 +184,9 @@ export async function graphicsInfo(game, { specs = null, optimize = {} } = {}) {
     dx12Arg: canPassArgs(game) ? dx12ArgFor(game, folder) : null,
     dlssNeedsDx12: dlssNeedsDx12(game),
     // DLSS can't work if the game would run on the built-in graphics
-    gpuPrefOff: hybrid && !!card && folder.dlss && optimize.enabled !== false && !optimize.nvidiaGpu
+    gpuPrefOff: hybrid && !!card && folder.dlss && optimize.enabled !== false && !optimize.nvidiaGpu,
+    // only looked up for games with Frame Generation
+    hags: folder.frameGen ? await readHags() : null
   }
 }
 

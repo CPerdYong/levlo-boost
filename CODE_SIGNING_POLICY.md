@@ -31,7 +31,7 @@ All team members use multi-factor authentication on GitHub and SignPath.
 
 Levlo Boost runs entirely on your PC. It has no accounts, analytics, ads or tracking, and doesn't collect or send personal data.
 
-Its only network traffic is downloading cover images for the Steam games in your library from Steam's image servers. Those requests contain the game's Steam app ID, like any image request from a browser. Your library, settings and playtime stay in `%APPDATA%\Levlo Boost` on your PC.
+It uses the network for two things only. It downloads cover images for the Steam games in your library from Steam's image servers, and, while **Sort games into categories automatically** is on (Settings → Game sources), it looks up each game's genre on the Steam store. Both kinds of request contain only the game's Steam app ID or, for a game not installed through Steam, its name. Turning the setting off stops the store lookups. Your library, settings and playtime stay in `%APPDATA%\Levlo Boost` on your PC.
 
 ## Contact
 

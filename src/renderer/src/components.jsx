@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react'
-import { api, coverSources, gameGradient, fmtPlaytime, initials, sourceLabel } from './util.js'
+import { api, coverSources, gameGradient, fmtPlaytime, initials, gameSource, categoryLabel, categoryValue } from './util.js'
 import { XpBar } from './brand.jsx'
 import { useMetrics, MetricsGrid, SessionSummary, fmtClock } from './metrics.jsx'
 import { useT, keyLabel } from './i18n.jsx'
@@ -32,7 +32,7 @@ function FallbackCover({ game }) {
   const icon = useGameIcon(game)
   return (
     <div className="fallback-cover" style={{ background: gameGradient(game) }}>
-      <span className="fc-source">{game.source === 'hoyo' ? 'HoYoPlay' : sourceLabel(game.source, t)}</span>
+      <span className="fc-source">{gameSource(game, t)}</span>
       <span className="fc-initials" aria-hidden="true">{initials(game.displayName)}</span>
       {icon && <img src={icon} alt="" className="fallback-icon" />}
       <span className="fc-name">{game.displayName}</span>
@@ -331,6 +331,65 @@ export function DesktopPicker({ onClose, onAdded }) {
 }
 
 /** 游戏的“图形”部分：有没有 DLSS、显卡支持什么、DirectX 12、启动参数 */
+// 屏幕的显示名：屏幕 2 · DELL U2720Q · 2560×1440 · 60 Hz · 主屏幕
+function screenName(d, t) {
+  return [
+    t('screen.n', { n: d.index + 1 }),
+    d.internal ? t('screen.builtin') : d.label,
+    d.w && d.h ? `${d.w}×${d.h}` : '',
+    d.hz ? `${d.hz} Hz` : '',
+    d.primary ? t('screen.main') : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** 在哪个屏幕玩：接了多个屏幕时才出现（或者以前选过） */
+function ScreenPicker({ game, patch }) {
+  const t = useT()
+  const [displays, setDisplays] = useState(null)
+  useEffect(() => {
+    let live = true
+    api.sys
+      .displays?.()
+      .then((d) => live && setDisplays(d || []))
+      .catch(() => live && setDisplays([]))
+    return () => {
+      live = false
+    }
+  }, [game.id])
+  if (!displays || (displays.length < 2 && !game.screen)) return null
+  const s = game.screen
+  // 选过的屏幕现在是哪一个（和主程序 screens.js 的 findDisplay 一样的规则）
+  const same = s ? displays.filter((d) => d.w === s.w && d.h === s.h && d.primary === s.primary) : []
+  const chosen = !s
+    ? null
+    : same.length === 1
+      ? same[0]
+      : same.find((d) => s.label && d.label === s.label) ||
+        (displays[s.index]?.w === s.w && displays[s.index]?.h === s.h ? displays[s.index] : same[0] || null)
+  return (
+    <div className="field screen-field">
+      <label id="screen-title">{t('screen.title')}</label>
+      <div className="screens" role="radiogroup" aria-labelledby="screen-title">
+        <button role="radio" aria-checked={!s} className={!s ? 'on' : ''} onClick={() => patch({ screen: null })}>
+          {t('screen.default')}
+        </button>
+        {displays.map((d) => {
+          const on = !!chosen && chosen.index === d.index
+          return (
+            <button key={d.index} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => patch({ screen: d })}>
+              {screenName(d, t)}
+            </button>
+          )
+        })}
+      </div>
+      {s && !chosen && <p className="gfx-warn">{t('screen.missing')}</p>}
+      <p className="muted small">{t('screen.desc')}</p>
+    </div>
+  )
+}
+
 function GraphicsSection({ game, patch }) {
   const t = useT()
   const [info, setInfo] = useState(null)
@@ -349,6 +408,7 @@ function GraphicsSection({ game, patch }) {
   return (
     <section className="gfx" aria-labelledby="gfx-title">
       <h3 id="gfx-title">{t('gfx.title')}</h3>
+      <ScreenPicker game={game} patch={patch} />
       {info === null && <p className="muted small">{t('gfx.checking')}</p>}
       {info && (
         <>
@@ -363,7 +423,16 @@ function GraphicsSection({ game, patch }) {
                 : t('gfx.card.none')}
             </p>
           )}
+          {f?.dlss && info.card && <p className="muted small">{t('gfx.dlssOff')}</p>}
           {info.gpuPrefOff && <p className="gfx-warn">{t('tip.dlssGpu')}</p>}
+          {f?.frameGen && info.hags === 'off' && (
+            <div className="gfx-warn">
+              <p>{t('gfx.hags')}</p>
+              <button className="btn small ghost" onClick={() => api.sys.openGraphicsSettings()}>
+                {t('gfx.openGraphics')}
+              </button>
+            </div>
+          )}
           {info.canArgs && info.dx12Arg && (
             <label className="switch-row">
               <span>
@@ -405,9 +474,10 @@ function GraphicsSection({ game, patch }) {
   )
 }
 
-export function GameMenu({ game, onClose, onChange }) {
+export function GameMenu({ game, categories = [], onClose, onChange }) {
   const t = useT()
   const [name, setName] = useState(game.displayName)
+  const [cat, setCat] = useState(categoryLabel(game.category || '', t))
   const [finder, setFinder] = useState(false)
   const patch = async (p) => onChange(await api.lib.patch(game.id, p))
   if (finder) {
@@ -433,6 +503,28 @@ export function GameMenu({ game, onClose, onChange }) {
             {t('btn.save')}
           </button>
         </div>
+      </div>
+      <div className="field">
+        <label htmlFor="game-cat">{t('menu.category')}</label>
+        <div className="row">
+          <input
+            id="game-cat"
+            list="game-cat-list"
+            value={cat}
+            maxLength={24}
+            placeholder={t('menu.category.ph')}
+            onChange={(e) => setCat(e.target.value)}
+          />
+          <datalist id="game-cat-list">
+            {[...new Set(['gacha', ...categories])].map((c) => (
+              <option key={c} value={categoryLabel(c, t)} />
+            ))}
+          </datalist>
+          <button className="btn" disabled={categoryValue(cat, t) === (game.category || '')} onClick={() => patch({ category: categoryValue(cat, t) })}>
+            {t('btn.save')}
+          </button>
+        </div>
+        <p className="muted small">{t('menu.category.desc')}</p>
       </div>
       <div className="menu-grid">
         <button

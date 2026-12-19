@@ -65,6 +65,20 @@ After each game you get a summary you can copy or save as an image:
 - Controller: D-pad or left stick to choose, A to play, B to go back, Start for Settings (any connected controller works)
 - A game's **···** menu: rename, change cover or background, open its folder, hide the game
 
+### What's new in 0.6.2
+
+- **Security update**: Levlo Boost now runs on Electron 45. Electron 33, which it used before, no longer gets security fixes. The build tools are updated too
+- The local image reader opens only the game covers in your library, nothing else on your PC
+- **Categories**: every game can have one (Gacha, RPG, Racing… or a name you type). Levlo fills them in automatically from the game's publisher and its genre on the Steam store; you can change any of them in the game's options, or turn **Sort games into categories automatically** off in Settings → Game sources. The filter buttons follow the categories in your library
+- Each game shows its real launcher: Wuthering Waves → Kuro Games, Arknights: Endfield → GRYPHLINK
+- **Screen to play on** (Graphics, with two or more screens): choose which screen a game opens on
+- Graphics: a tip to keep DLSS on, a warning when Windows' Hardware-accelerated GPU scheduling is off for a game with Frame Generation, and a note that RTX 30 cards can use AMD FSR Frame Generation where a game offers it
+- A tip before a game when a second screen is connected
+- The mouse wheel scrolls the game row, and typing to search no longer types the first letter twice
+- The PC scan ignores screens Windows remembers but that aren't connected
+- **A short tutorial** after the welcome screen shows where everything is. Skip it any time, or watch it again from Settings → Window
+- **A startup animation** (about 3.5 seconds). Click or press any key to skip it, or turn it off in Settings → Window
+
 ### What's new in 0.6.1
 
 - Your PC shows the RAM that's installed (24 GB), not the slightly lower amount left after built-in graphics takes its share
@@ -121,6 +135,8 @@ src/main/
   session.js        launch → detect the process → wait for exit → restore
   specs.js          what kind of PC this is, the settings that suit it, and tips
   graphics.js       DLSS detection, DirectX 12 and launch options per game
+  autocat.js        automatic categories: the game's publisher and its Steam store genre
+  screens.js        which screen a game opens on (Unity's -monitor, or moving the window)
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
 src/shared/         used by both sides: i18n.js + locales/ (en / ms / zh), hotkey.js (shortcut rules), names.js (game names per language)
 src/preload/        the safe API the interface uses
@@ -134,11 +150,11 @@ Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and
 
 ### Adding more known games
 
-Add a line to `KNOWN_GAMES` in `src/main/scanners/hoyo.js` with the game's name and its program file name.
+Add a line to `KNOWN_GAMES` in `src/main/scanners/hoyo.js` with the game's name, its program file name, its launcher (shown on the tile) and its default category.
 
 ### Safety and privacy
 
-- **No data is collected**: no analytics, no account, no auto-update. The only network use is loading game covers from Steam's image servers.
+- **No data is collected**: no analytics, no account, no auto-update. Levlo goes online for two things only: loading game covers from Steam's image servers, and (if **Sort games into categories automatically** is on) looking up a game's genre on the Steam store, sending only the game's Steam number or name.
 - **Drivers and game files are never changed.** The only system changes are: the power plan (restored when the game ends), the "high-performance GPU" entry in Windows graphics settings (undo in Settings), clearing memory and the DNS cache, and, only if you turn them on, closing apps from your list and deleting temp files older than 24 hours.
 - PowerShell scripts are passed to `powershell -Command -` through stdin: no temp .ps1 files and no `-ExecutionPolicy Bypass`.
 - The first launch explains every step, and each one can be turned off in Settings.
@@ -208,6 +224,20 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 - 手柄：方向键或左摇杆选择，A 启动，B 返回，Start 打开设置（任何一个已连接的手柄都可以）
 - 游戏的「···」菜单：改名、换封面或背景、打开所在文件夹、隐藏游戏
 
+### 0.6.2 更新
+
+- **安全更新**：Levlo Boost 改用 Electron 45。之前用的 Electron 33 已经不再有安全修复。打包工具也一起更新了
+- 本地图片读取只会打开游戏库里的封面图，不会打开电脑里的其他图片
+- **类别**：每个游戏都可以有一个类别（抽卡游戏、角色扮演、竞速……或者你自己输入的名字）。Levlo 会根据游戏的发行商和它在 Steam 商店里的类型自动分类；你可以在游戏选项里改，也可以在 设置 → 游戏来源 里关掉「自动给游戏分类」。顶部的筛选按钮会跟着库里的类别变
+- 每个游戏显示它真正的启动器：鸣潮 → Kuro Games，明日方舟：终末地 → GRYPHLINK
+- **在哪个屏幕玩**（图形，接了两个以上屏幕时出现）：选择游戏开在哪个屏幕
+- 图形：提示保持 DLSS 开启；游戏有帧生成但 Windows 的“硬件加速 GPU 计划”关着时会提醒；说明 RTX 30 系列可以用游戏提供的 AMD FSR 帧生成
+- 接了第二个屏幕时，开始游戏前会提示
+- 鼠标滚轮可以滚动游戏列表；打字搜索不会再把第一个字输入两次
+- 电脑扫描会忽略 Windows 记得、但现在没有连接的屏幕
+- **新手教程**：欢迎页之后会有简短导览，告诉你每个地方怎么用。随时可以跳过，也可以在 设置 → 窗口 里再看一次
+- **启动动画**（大约 3.5 秒）。点一下或按任意键跳过，也可以在 设置 → 窗口 里关掉
+
 ### 0.6.1 更新
 
 - “这台电脑”显示实际安装的内存（如 24 GB），而不是核显占用一部分后剩下的数字
@@ -264,6 +294,8 @@ src/main/
   session.js        启动 → 检测进程 → 等待退出 → 恢复
   specs.js          这台电脑的配置、适合它的设置和提示
   graphics.js       每个游戏的 DLSS 检测、DirectX 12 和启动参数
+  autocat.js        自动分类：游戏的发行商和它在 Steam 商店里的类型
+  screens.js        游戏开在哪个屏幕（Unity 的 -monitor，或者移动窗口）
   scanners/         steam.js / epic.js / hoyo.js / shortcuts.js / util.js
 src/shared/         主进程和界面共用：i18n.js + locales/（en / ms / zh）、hotkey.js（快捷键规则）、names.js（游戏的各语言名字）
 src/preload/        给界面用的安全 API
@@ -277,11 +309,11 @@ docs/images/        这个 README 用到的图标、横幅和截图
 
 ### 想加更多“已知游戏”
 
-在 `src/main/scanners/hoyo.js` 的 `KNOWN_GAMES` 里加一行就行，写上游戏名和主程序文件名。
+在 `src/main/scanners/hoyo.js` 的 `KNOWN_GAMES` 里加一行就行，写上游戏名、主程序文件名、启动器（显示在游戏角上）和默认类别。
 
 ### 安全与隐私
 
-- **不收集任何数据**，没有统计、没有账号、没有自动更新。唯一的联网行为是从 Steam 的图片服务器加载游戏封面。
+- **不收集任何数据**，没有统计、没有账号、没有自动更新。Levlo 只在两种情况下联网：从 Steam 的图片服务器加载游戏封面；以及开启「自动给游戏分类」时，向 Steam 商店查询游戏类型（只发送游戏的 Steam 编号或名字）。
 - **不修改驱动和游戏文件**。会做的系统改动只有：电源计划（游戏结束后自动恢复）、Windows 图形设置里的“高性能显卡”记录（可在设置里撤销）、清理内存 / DNS 缓存，以及（如果你打开）关闭清单里的程序、删除 24 小时前的临时文件。
 - PowerShell 脚本通过标准输入传给 `powershell -Command -`，不写临时 .ps1、不用 `-ExecutionPolicy Bypass`。
 - 第一次打开会弹出说明，每一项都能在设置里关掉。

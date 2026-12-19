@@ -28,6 +28,8 @@ export const DEFAULT_SETTINGS = {
     { name: 'msedge.exe', on: false }
   ],
   welcomeSeen: false,
+  tutorialDone: false, // 新手教程看过或跳过了（设置里可以再看一次）
+  splash: true, // 启动动画
   language: 'auto', // auto = 跟随 Windows 显示语言；或 zh / en / ms
   restoreAfter: true,
   reopenApps: true, // 游戏结束后重新打开之前为游戏关闭的程序
@@ -37,7 +39,8 @@ export const DEFAULT_SETTINGS = {
   theme: 'night', // 界面主题，见 renderer/src/themes.js
   metrics: { enabled: true }, // 游戏运行时显示实时性能数据
   hud: { enabled: true, position: 'top-right', shortcut: 'CommandOrControl+Shift+H' }, // 游戏内置顶小窗；shortcut 为空 = 不注册快捷键
-  sources: { steam: true, epic: true, hoyo: true, shortcuts: true }
+  sources: { steam: true, epic: true, hoyo: true, shortcuts: true },
+  autoCategory: true // 自动分类：发行商 + Steam 商店的游戏类型（会向 Steam 商店查询游戏资料）
 }
 
 function file(name) {
@@ -109,7 +112,7 @@ export const stateStore = {
 export const libraryStore = {
   get() {
     const d = readJson('library.json', {})
-    return { meta: d.meta || {}, manual: d.manual || [], cache: d.cache || [], kept: d.kept || [] }
+    return { meta: d.meta || {}, manual: d.manual || [], cache: d.cache || [], kept: d.kept || [], auto: d.auto || {} }
   },
   save(d) {
     writeJson('library.json', d)

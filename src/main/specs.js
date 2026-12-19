@@ -23,7 +23,7 @@ const SCAN_PS = [
   '$o.ramBytes=[double](Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum;',
   '$o.gpus=@(Get-CimInstance Win32_VideoController | ForEach-Object { [string]$_.Name });',
   // highest refresh rate each monitor supports (may be empty without the right driver)
-  "$o.maxHz=@(Get-CimInstance -Namespace 'root/wmi' -ClassName WmiMonitorListedSupportedSourceModes | ForEach-Object {",
+  "$o.maxHz=@(Get-CimInstance -Namespace 'root/wmi' -ClassName WmiMonitorListedSupportedSourceModes | Where-Object { $_.Active -ne $false } | ForEach-Object {",
   ' ($_.MonitorSourceModes | Where-Object { $_.VerticalRefreshRateDenominator } | ForEach-Object { [math]::Round($_.VerticalRefreshRateNumerator / $_.VerticalRefreshRateDenominator) } | Measure-Object -Maximum).Maximum });',
   // SSD or hard drive behind each drive letter
   '$disks=@(Get-PhysicalDisk);',
@@ -183,6 +183,9 @@ export function checks(sp, { battery = false, display = { count: 0, hz: 0 }, gam
   if (sp.maxHz && display.count === 1 && display.hz > 0 && display.hz < sp.maxHz - 1) {
     out.push({ id: 'refresh', k: 'tip.refresh', p: { cur: display.hz, max: sp.maxHz }, action: 'display' })
   }
+  // a second screen: videos or streams on it use the same graphics card as the game
+  // 还没选屏幕的游戏：顺便告诉你可以选在哪个屏幕玩
+  if (game && display.count > 1) out.push({ id: 'screens', k: game.screen ? 'tip.screens' : 'tip.screens.pick' })
   if (game) {
     const L = gameDrive(game)
     if (L && sp.drives?.[L] === 'HDD') out.push({ id: 'hdd', k: 'tip.hdd', p: { drive: `${L}:` } })

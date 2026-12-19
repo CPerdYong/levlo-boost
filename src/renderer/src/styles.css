@@ -305,6 +305,7 @@ input:focus { border-color: var(--accent); }
 .modal-actions .danger { margin-right: auto; }
 .modal-actions.confirm .danger { margin-right: 0; }
 .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.field + .field { margin-top: 14px; }
 .muted.small { font-size: 12px; margin-top: 6px; }
 .main-exe { margin-top: 14px; }
 .learned { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -475,6 +476,106 @@ body.hud-body, body.hud-body #root { background: transparent; }
 .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg button.on { background: var(--fg); color: var(--bg); }
 .seg button:disabled { opacity: 0.4; }
+
+/* 启动动画（约 3.5 秒，见 splash.jsx） */
+.splash { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; overflow: hidden; background: var(--bg); transition: opacity 0.675s ease; }
+.splash.leaving { opacity: 0; pointer-events: none; }
+.splash.leaving .splash-inner { transform: scale(1.12); }
+.splash-glow {
+  position: absolute; left: 50%; top: calc(50% - 70px); width: 980px; height: 980px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent) 0%, color-mix(in srgb, var(--accent) 10%, transparent) 32%, transparent 64%);
+  transform: translate(-50%, -50%) scale(0.35); opacity: 0; animation: sp-glow 1.65s 0.075s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+.splash-inner { position: relative; display: grid; justify-items: center; gap: 14px; transition: transform 0.675s cubic-bezier(0.4, 0, 0.2, 1); }
+.splash-ring {
+  position: absolute; left: 50%; top: 110px; width: 230px; height: 230px; border-radius: 50%; pointer-events: none;
+  border: 2px solid var(--accent); transform: translate(-50%, -50%) scale(0.6); opacity: 0;
+}
+.splash.full .splash-ring { animation: sp-ring 1.35s ease-out both; }
+.splash-mark { display: block; overflow: visible; }
+.splash-mark g { transform-box: fill-box; transform-origin: center; }
+/* 箭头沿 U 形路线走（splash.jsx 里用 JS 算的路线），这里只管落地时压一下再弹回 */
+.splash-mark .sp-head, .splash-mark .sp-head-in, .splash-mark .sp-ghost { transform-box: view-box; transform-origin: 0 0; }
+.sp-ghost { opacity: 0; }
+.sp-head-in { animation: sp-land 0.55s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+.sp-sparks rect { transform-box: fill-box; transform-origin: center; opacity: 0; animation: sp-spark 1.2s cubic-bezier(0.1, 0.7, 0.3, 1) both; }
+.sp-ev { animation: sp-ev 0.825s 1.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.splash-word { display: flex; font-family: var(--display); font-size: 36px; letter-spacing: 2px; }
+.splash-word span { display: inline-block; animation: sp-letter 0.675s calc(1.425s + var(--i) * 0.075s) cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.splash-word .gap { width: 16px; animation: none; }
+.splash-word .brand-sub { margin-left: 0; }
+.splash-xp-row { position: relative; display: flex; align-items: center; gap: 14px; padding: 4px 2px; animation: sp-up 0.675s 1.575s ease-out both; }
+.splash-xp b { width: 30px; height: 9px; transition: background 0.225s; }
+.splash-xp b.on { animation: sp-seg 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.6); }
+.splash-motto { font-family: var(--display); font-size: 13px; color: var(--muted); letter-spacing: 3.5px; opacity: 0.25; transition: opacity 0.675s, letter-spacing 0.9s ease-out, color 0.675s; }
+.splash.full .splash-motto { opacity: 1; letter-spacing: 1.4px; color: var(--fg); }
+.splash-xp { position: relative; overflow: hidden; padding: 3px 2px; }
+.splash.full .splash-xp::after {
+  content: ''; position: absolute; top: -6px; bottom: -6px; left: 0; width: 26px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  transform: skewX(-20deg); animation: sp-shine 0.9s ease-in-out both;
+}
+@keyframes sp-glow { to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes sp-ring { 0% { opacity: 0.75; transform: translate(-50%, -50%) scale(0.6); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(2.3); } }
+/* 落地：沿方向压扁、横向变宽，再弹回（箭头自己的坐标里 x 是前进方向） */
+@keyframes sp-land {
+  0% { transform: none; }
+  30% { transform: scale(0.76, 1.15); }
+  65% { transform: scale(1.07, 0.96); }
+  100% { transform: none; }
+}
+@keyframes sp-spark {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(1) rotate(90deg); }
+}
+@keyframes sp-ev { from { opacity: 0; transform: translateX(45%); } to { opacity: 1; transform: none; } }
+@keyframes sp-letter { from { opacity: 0; transform: translateY(16px) scale(0.75); } to { opacity: 1; transform: none; } }
+@keyframes sp-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes sp-seg { from { transform: scale(0.5, 0.3); filter: brightness(2.2); } to { transform: none; filter: none; } }
+@keyframes sp-shine { from { left: -40px; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { left: calc(100% + 20px); opacity: 0; } }
+.splash.quick, .splash.quick .splash-inner { transition-duration: 0.25s; }
+.splash.still *, .splash.still *::after { animation: none !important; }
+.splash.still .splash-glow { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.splash.still .splash-motto { opacity: 1; letter-spacing: 1.4px; color: var(--fg); }
+.splash.still .sp-ghost, .splash.still .sp-sparks { display: none; }
+.splash.still, .splash.still .splash-inner { transition-duration: 0.15s; }
+
+/* 新手教程 */
+.tour { position: fixed; inset: 0; z-index: 200; }
+.tour-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62); }
+.tour-spot {
+  position: absolute; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62), 0 0 0 2px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+.tour-card {
+  position: absolute; padding: 16px 18px 14px; border-radius: 14px; background: var(--panel-solid, #111);
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  transition: left 0.25s ease, top 0.25s ease;
+}
+.tour-card h3 { margin: 2px 0 6px; font-size: 17px; }
+.tour-card p { margin: 0; font-size: 13.5px; line-height: 1.55; color: color-mix(in srgb, var(--fg) 82%, transparent); }
+.tour-count { font-size: 12px !important; color: var(--muted) !important; margin-top: 8px !important; }
+.tour-progress { display: flex; gap: 4px; }
+.tour-progress span { height: 4px; flex: 1; border-radius: 2px; background: color-mix(in srgb, var(--fg) 14%, transparent); }
+.tour-progress span.done { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.tour-progress span.on { background: var(--accent); }
+.tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.tour-grow { flex: 1; }
+.tour-skip { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
+
+/* 在哪个屏幕玩 */
+.screens { display: grid; gap: 6px; }
+.screens button {
+  text-align: left; padding: 9px 12px; border-radius: 10px; font-size: 13px; color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.screens button:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.screens button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gfx .screens + .gfx-warn { margin-top: 8px; }
+.screen-field { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); }
 
 /* ---------- 0.5.0 ---------- */
 /* “还在玩吗？” */

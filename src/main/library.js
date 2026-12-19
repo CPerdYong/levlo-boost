@@ -2,10 +2,10 @@
 import path from 'path'
 import { scanSteam } from './scanners/steam.js'
 import { scanEpic } from './scanners/epic.js'
-import { scanKnown, PROCESS_HINTS, knownNames } from './scanners/hoyo.js'
+import { scanKnown, PROCESS_HINTS, knownNames, knownInfo } from './scanners/hoyo.js'
 import { scanShortcuts, readShortcut, shortcutToGame } from './scanners/shortcuts.js'
 import { normPath, exeBase, exists } from './scanners/util.js'
-import { libraryStore } from './store.js'
+import { libraryStore, settingsStore } from './store.js'
 
 /** 合并去重：同 id，或主程序路径相同，都算同一款游戏（先到的优先） */
 export function mergeGames(lists) {
@@ -58,9 +58,11 @@ export { nameIn } from '../shared/names.js'
 
 /** 带上用户自定义后的列表（给界面用） */
 export function decorate(games) {
-  const { meta } = libraryStore.get()
+  const { meta, auto } = libraryStore.get()
+  const useAuto = settingsStore.get().autoCategory !== false
   return games.map((g) => {
     const m = meta[g.id] || {}
+    const a = (useAuto && auto[g.id]) || {}
     const hintNames = PROCESS_HINTS.filter((h) => h.match.test(`${g.name} ${m.name || ''}`)).flatMap((h) => h.names)
     const mainExe = m.mainExe ? [m.mainExe] : []
     const exePaths = [...new Set([...mainExe, ...(g.exePaths || []), ...(m.learnedExes || [])])]
@@ -83,6 +85,10 @@ export function decorate(games) {
       skipOptimize: !!m.skipOptimize,
       dx12: !!m.dx12,
       launchArgs: m.launchArgs || '',
+      screen: m.screen || null,
+      launcher: g.launcher || knownInfo(g.id)?.launcher || a.launcher || null,
+      // 类别：你自己选的 > 自动分类 > 扫描器自带的默认值
+      category: typeof m.category === 'string' ? m.category : a.category || g.category || knownInfo(g.id)?.category || '',
       playtimeSec: m.playtimeSec || 0,
       lastPlayed: m.lastPlayed || 0
     }
@@ -120,6 +126,31 @@ export function addManualFromPath(item) {
     if (d.meta[game.id]) d.meta[game.id].hidden = false
   })
   return game
+}
+
+/**
+ * 本地图片协议（levlo://img）可以打开的图片：只有游戏库里出现的——Steam 扫描找到的封面，
+ * 和用户在游戏选项里自己选的封面 / 背景图。别的路径一律打不开。
+ */
+export function allowedImagePaths() {
+  const { meta, cache } = libraryStore.get()
+  const out = new Set()
+  const add = (p) => typeof p === 'string' && p && out.add(normPath(p))
+  for (const m of Object.values(meta)) {
+    add(m?.coverPath)
+    add(m?.heroPath)
+  }
+  for (const g of cache) for (const kind of ['cover', 'hero', 'logo']) for (const a of g?.art?.[kind] || []) add(a?.local)
+  return out
+}
+
+/** 用户输入的类别：一行、去掉多余空格、最多 24 个字；空 = 不分类 */
+export function cleanCategory(v) {
+  return String(v ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24)
 }
 
 export function patchMeta(id, patch) {

@@ -76,17 +76,46 @@ export function sourceLabel(src, t) {
   return SOURCE_LABEL[src] || (['hoyo', 'shortcut', 'manual'].includes(src) ? t(`source.${src}`) : src)
 }
 
-export const FILTERS = [
-  { key: 'all', label: (t) => t('filter.all') },
-  { key: 'steam', label: () => 'Steam' },
-  { key: 'epic', label: () => 'Epic' },
-  { key: 'hoyo', label: () => 'HoYoPlay' },
-  { key: 'other', label: (t) => t('filter.other') }
-]
+/** 一个游戏从哪里来：扫描时带上的启动器（HoYoPlay、Kuro Games…），没有就按来源（Steam / Epic Games / 快捷方式…） */
+export function gameSource(g, t) {
+  return g?.launcher || sourceLabel(g?.source, t)
+}
+
+// 自带的类别存成一个代号，按界面语言显示；用户自己输入的类别原样显示
+// gacha + 自动分类用的 Steam 类型（main/autocat.js 的 GENRE_PRIORITY）
+const BUILTIN_CATEGORIES = ['gacha', 'racing', 'sports', 'rpg', 'simulation', 'strategy', 'action', 'adventure', 'casual', 'mmo']
+export function categoryLabel(cat, t) {
+  return BUILTIN_CATEGORIES.includes(cat) ? t(`cat.${cat}`) : cat
+}
+/** 用户输入的文字 → 要保存的类别（输入的是自带类别的名字时存代号） */
+export function categoryValue(text, t) {
+  const s = String(text || '').trim()
+  const hit = BUILTIN_CATEGORIES.find((c) => s.toLowerCase() === c || s.toLowerCase() === t(`cat.${c}`).toLowerCase())
+  return hit || s
+}
+/** 库里现在有的类别，按游戏数从多到少 */
+export function categoriesIn(games) {
+  const n = new Map()
+  for (const g of games) if (!g.hidden && g.category) n.set(g.category, (n.get(g.category) || 0) + 1)
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c)
+}
+
+/** 顶部筛选按钮：全部 / Steam / Epic / 库里有的每个类别 / 其他（没有游戏的按钮不显示） */
+export function filtersFor(games) {
+  return [
+    { key: 'all', label: (t) => t('filter.all') },
+    { key: 'steam', label: () => 'Steam' },
+    { key: 'epic', label: () => 'Epic' },
+    ...categoriesIn(games).map((c) => ({ key: `cat:${c}`, label: (t) => categoryLabel(c, t) })),
+    { key: 'other', label: (t) => t('filter.other') }
+  ]
+}
 
 export function matchFilter(g, f) {
   if (f === 'all') return true
-  if (f === 'other') return g.source === 'shortcut' || g.source === 'manual'
+  if (f.startsWith('cat:')) return g.category === f.slice(4)
+  // 其他：不在 Steam / Epic、也没有类别的游戏
+  if (f === 'other') return g.source !== 'steam' && g.source !== 'epic' && !g.category
   return g.source === f
 }
 

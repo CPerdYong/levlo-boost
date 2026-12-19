@@ -212,7 +212,7 @@ function PcCard({ pc, onPc }) {
   )
 }
 
-export default function Settings({ games, onGamesChange, onRescan, scanning }) {
+export default function Settings({ games, onGamesChange, onRescan, scanning, onTutorial }) {
   const t = useT()
   const [s, setS] = useState(null)
   const [info, setInfo] = useState(null)
@@ -511,6 +511,22 @@ export default function Settings({ games, onGamesChange, onRescan, scanning }) {
             ]}
             onChange={(v) => save({ ...s, closeAction: v })}
           />
+          <label className="switch-row">
+            <span>
+              {t('splash.set')}
+              <small>{t('splash.set.desc')}</small>
+            </span>
+            <Switch checked={s.splash !== false} onChange={(v) => save({ ...s, splash: v })} />
+          </label>
+          <div className="switch-row">
+            <span>
+              {t('tour.again')}
+              <small>{t('tour.again.desc')}</small>
+            </span>
+            <button className="btn small" onClick={() => onTutorial?.()}>
+              {t('tour.again.btn')}
+            </button>
+          </div>
         </section>
 
         <section className="card">
@@ -534,6 +550,13 @@ export default function Settings({ games, onGamesChange, onRescan, scanning }) {
               <Switch checked={s.sources[k]} onChange={(v) => setSrc(k, v)} />
             </label>
           ))}
+          <label className="switch-row">
+            <span>
+              {t('set.autoCat')}
+              <small>{t('set.autoCat.desc')}</small>
+            </span>
+            <Switch checked={s.autoCategory !== false} onChange={(v) => save({ ...s, autoCategory: v })} />
+          </label>
         </section>
 
         {hidden.length > 0 && (

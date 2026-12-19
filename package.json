@@ -1,7 +1,7 @@
 {
   "name": "levlo-boost",
   "productName": "Levlo Boost",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Levlo Boost: PS5-style PC game launcher that tunes your PC before every game · PS5 风格的 PC 游戏启动器，启动前自动优化电脑",
   "main": "./out/main/index.js",
   "author": "CPerdYong",
@@ -13,13 +13,13 @@
     "dist": "electron-vite build && electron-builder --win"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
-    "electron-vite": "^2.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^3.1.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "vite": "^5.4.11"
+    "vite": "^6.4.6"
   },
   "build": {
     "appId": "com.cperdyong.levloboost",
