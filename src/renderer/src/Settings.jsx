@@ -275,8 +275,9 @@ export default function Settings({ games, onGamesChange, onRescan, scanning, onT
             <div>
               <h3>{info.admin ? t('admin.yes') : t('admin.no')}</h3>
               <p className="muted">{info.admin ? t('admin.yesDesc') : t('admin.noDesc')}</p>
+              {info.store && !info.admin && <p className="muted">{t('admin.storeNote')}</p>}
             </div>
-            {!info.admin && (
+            {!info.admin && !info.store && (
               <div className="admin-cta">
                 <button
                   className="btn"

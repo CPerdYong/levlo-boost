@@ -248,6 +248,7 @@ export default {
   'admin.no': 'Not running as administrator',
   'admin.yesDesc': 'Every optimisation works in full.',
   'admin.noDesc': 'Most optimisations work as normal.',
+  'admin.storeNote': 'The Microsoft Store version always runs with normal permissions. For the few extras that need administrator rights, use the installer from GitHub.',
   'admin.btn': 'Restart as administrator',
   'admin.btnHint': 'Adds clearing standby memory and closing apps that run as admin. Windows asks for permission first.',
   'admin.devOnly': 'Not available in development mode; use the installed version',

@@ -3,7 +3,7 @@
 import fsp from 'fs/promises'
 import os from 'os'
 import path from 'path'
-import { run, ps, psValue, isWin, sleep, isAdmin } from './sys.js'
+import { run, ps, psValue, isWin, sleep, isAdmin, inStore, openOutside } from './sys.js'
 import { stateStore } from './store.js'
 
 const HIGH_PERF = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
@@ -146,6 +146,9 @@ export async function reopenApps(closed, { waitMs = 6000 } = {}) {
     } else if (admin) {
       // 以管理员运行时，通过资源管理器打开 → 程序以普通权限运行，和用户自己打开时一样
       await run('explorer.exe', [it.path], { timeout: 8000 })
+    } else if (inStore) {
+      // Store 版：同样交给容器外的资源管理器，重新打开的程序不会算进 Levlo 的包
+      await openOutside({ file: it.path, args: it.key === 'onedrive' ? '/background' : '' })
     } else {
       const args = it.key === 'onedrive' ? '/background' : ''
       await ps(

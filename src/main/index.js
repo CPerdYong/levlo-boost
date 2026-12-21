@@ -13,7 +13,7 @@ import { findGameExes } from './exefinder.js'
 import { startSession, endSession, getSession, keepPlaying, recoverStaleSession } from './session.js'
 import { topProcesses, isProtected, listGpuEntries, undoGpuPreference } from './optimizer.js'
 import { resolveLang, translate, translateMsg } from '../shared/i18n.js'
-import { isAdmin, isWin, ps, psValue } from './sys.js'
+import { isAdmin, isWin, inStore, ps, psValue } from './sys.js'
 import { metrics } from './metrics.js'
 import { DEFAULT_HUD_KEY, checkHotkey, isValidHotkey } from '../shared/hotkey.js'
 import { graphicsInfo, dlssTips, withLaunchOptions, withMonitor, cleanLaunchArgs } from './graphics.js'
@@ -618,12 +618,14 @@ function registerIpc() {
     isWindows: isWin,
     admin: await isAdmin(),
     packaged: app.isPackaged,
+    store: inStore,
     version: app.getVersion(),
     locale: app.getLocale()
   }))
   ipcMain.handle('sys:topProcesses', () => topProcesses())
   ipcMain.handle('sys:relaunchAdmin', async () => {
-    if (!isWin || !app.isPackaged) return false
+    // Store 版（MSIX）不能自己以管理员身份重新启动，一直用普通权限运行
+    if (!isWin || !app.isPackaged || inStore) return false
     // 便携版：process.execPath 是解压到临时文件夹的副本，原程序退出时会被删掉 → 要重新启动便携版本身
     const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
     const r = await ps(`try { Start-Process -FilePath ${psValue(target)} -Verb RunAs -ErrorAction Stop; 'ok' } catch { 'no' }`)

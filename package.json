@@ -2,7 +2,7 @@
   "name": "levlo-boost",
   "productName": "Levlo Boost",
   "version": "0.6.2",
-  "description": "Levlo Boost: PS5-style PC game launcher that tunes your PC before every game · PS5 风格的 PC 游戏启动器，启动前自动优化电脑",
+  "description": "Levlo Boost: console-style PC game launcher that tunes your PC before every game · 主机风格的 PC 游戏启动器，启动前自动优化电脑",
   "main": "./out/main/index.js",
   "author": "CPerdYong",
   "license": "MIT",
@@ -10,7 +10,9 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "dist": "electron-vite build && electron-builder --win"
+    "dist": "electron-vite build && electron-builder --win",
+    "build:store": "electron-vite build && electron-builder --win appx --publish never",
+    "store:test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/store-test.ps1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
@@ -71,6 +73,23 @@
       "createDesktopShortcut": true,
       "shortcutName": "Levlo Boost",
       "license": "LICENSE"
+    },
+    "appx": {
+      "identityName": "Levlo.LevloBoost",
+      "publisher": "CN=A404D0E6-DD5B-4556-A158-B44E3BEC8D21",
+      "publisherDisplayName": "Levlo",
+      "applicationId": "LevloBoost",
+      "displayName": "Levlo Boost",
+      "backgroundColor": "#3D8BFF",
+      "languages": [
+        "en-US",
+        "zh-CN",
+        "ms-MY"
+      ],
+      "minVersion": "10.0.19041.0",
+      "maxVersionTested": "10.0.26100.0",
+      "customManifestPath": "appx-manifest.xml",
+      "artifactName": "Levlo Boost ${version} Store.${ext}"
     }
   },
   "allowScripts": {

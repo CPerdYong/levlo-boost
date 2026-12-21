@@ -240,6 +240,7 @@ export default {
   'admin.no': 'Tidak berjalan sebagai pentadbir',
   'admin.yesDesc': 'Setiap pengoptimuman berfungsi sepenuhnya.',
   'admin.noDesc': 'Kebanyakan pengoptimuman berfungsi seperti biasa.',
+  'admin.storeNote': 'Versi Microsoft Store sentiasa berjalan dengan kebenaran biasa. Untuk beberapa ciri tambahan yang perlukan hak pentadbir, gunakan pemasang dari GitHub.',
   'admin.btn': 'Mula semula sebagai pentadbir',
   'admin.btnHint': 'Menambah pengosongan memori siap sedia dan penutupan aplikasi yang berjalan sebagai pentadbir. Windows akan meminta kebenaran dahulu.',
   'admin.devOnly': 'Tidak tersedia dalam mod pembangunan; guna versi yang dipasang',

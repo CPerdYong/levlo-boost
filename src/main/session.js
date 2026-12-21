@@ -1,6 +1,6 @@
 // 一次游戏会话：优化 → 启动 → 等游戏进程出现 → 等它退出 → 恢复设置 + 记录时长
 import { app, shell } from 'electron'
-import { ps, psValue, run, isWin, sleep } from './sys.js'
+import { ps, psValue, run, isWin, sleep, inStore, openOutside } from './sys.js'
 import { optimize, restorePower, restorePowerIfOurs, setGpuPreference, reopenApps } from './optimizer.js'
 import { onBatteryNow } from './specs.js'
 import { patchMeta } from './library.js'
@@ -86,8 +86,10 @@ async function launchGame(game) {
     return
   }
   if (!isWin) return
-  // Start-Process 走 ShellExecute：需要管理员的游戏（如原神）会正常弹出 UAC
   const args = { file: l.path, args: l.args || '', cwd: l.cwd || '' }
+  // Store 版：交给容器外的资源管理器打开，游戏不会算进 Levlo 的 MSIX 包
+  if (inStore && (await openOutside(args))) return
+  // Start-Process 走 ShellExecute：需要管理员的游戏（如原神）会正常弹出 UAC
   const r = await ps(
     `$a=${psValue(args)};` +
       `$p=@{ FilePath=$a.file };` +

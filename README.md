@@ -1,10 +1,10 @@
 # <img src="docs/images/icon.png" alt="" width="40"> Levlo Boost
 
-<p align="center"><img src="docs/images/banner.png" alt="Levlo Boost: PS5-style game launcher for Windows. Tunes your PC before every game." width="100%"></p>
+<p align="center"><img src="docs/images/banner.png" alt="Levlo Boost: console-style game launcher for Windows. Tunes your PC before every game." width="100%"></p>
 
 **English** · [中文](#中文)
 
-A PS5-style game launcher for Windows, part of the Levlo family (Levlo Boost · Levlo Screen · Levlo Connect). Motto: **Level up your setup**.
+A console-style game launcher for Windows, part of the Levlo family (Levlo Boost · Levlo Screen · Levlo Connect). Motto: **Level up your setup**.
 
 It brings your Steam, Epic, HoYoPlay, Wuthering Waves and shortcut games into one screen, and gives your PC a quick "refresh" before each game so it runs smoother.
 
@@ -112,12 +112,14 @@ After each game you get a summary you can copy or save as an image:
 
 ### Build it yourself (Windows)
 
-You need [Node.js](https://nodejs.org) 18 or later.
+You need [Node.js](https://nodejs.org) 22.12 or later.
 
 ```bash
 npm install
 npm run dev        # run in development mode
 npm run dist       # build the installer + portable .exe into dist/
+npm run build:store  # Microsoft Store package (.appx) into dist/; needs Windows
+npm run store:test   # install that package on this PC to test it (Developer Mode)
 ```
 
 > Use the built version and press **Restart as administrator** in Settings, so clearing standby memory and closing apps that run as admin work fully. Everything else works without admin.
@@ -158,6 +160,7 @@ Add a line to `KNOWN_GAMES` in `src/main/scanners/hoyo.js` with the game's name,
 - **Drivers and game files are never changed.** The only system changes are: the power plan (restored when the game ends), the "high-performance GPU" entry in Windows graphics settings (undo in Settings), clearing memory and the DNS cache, and, only if you turn them on, closing apps from your list and deleting temp files older than 24 hours.
 - PowerShell scripts are passed to `powershell -Command -` through stdin: no temp .ps1 files and no `-ExecutionPolicy Bypass`.
 - The first launch explains every step, and each one can be turned off in Settings.
+- Full details: [privacy policy](docs/PRIVACY.md).
 
 ### License
 
@@ -187,7 +190,7 @@ The display font [Bungee](https://github.com/djrrb/Bungee), which the Levlo mark
 
 ### 功能
 
-PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面快捷方式里的游戏整合到同一个界面。启动游戏前，它会先帮电脑“刷新”一遍，让游戏跑得更顺。界面语言：English、Bahasa Melayu、中文（默认跟随 Windows 显示语言，可在 设置 → 语言 里切换）。
+主机风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面快捷方式里的游戏整合到同一个界面。启动游戏前，它会先帮电脑“刷新”一遍，让游戏跑得更顺。界面语言：English、Bahasa Melayu、中文（默认跟随 Windows 显示语言，可在 设置 → 语言 里切换）。
 
 **自动整合游戏**
 - **Steam**：读取所有 Steam 库文件夹，自动带封面、背景大图和 Logo（先用本地缓存，没有再从 Steam CDN 下载）
@@ -271,12 +274,14 @@ PS5 风格的 PC 游戏启动器：把 Steam、Epic、HoYoPlay、鸣潮、桌面
 
 ### 自己打包（Windows）
 
-需要先安装 [Node.js](https://nodejs.org) 18 或以上版本。
+需要先安装 [Node.js](https://nodejs.org) 22.12 或以上版本。
 
 ```bash
 npm install
 npm run dev        # 开发模式运行
 npm run dist       # 打包成安装版 + 便携版 .exe，输出到 dist/
+npm run build:store  # Microsoft Store 安装包（.appx），输出到 dist/；需要在 Windows 上运行
+npm run store:test   # 在这台电脑上安装这个包来测试（需要开发者模式）
 ```
 
 > 建议用打包版，并在设置里点「以管理员身份重启」，这样清空待机内存、结束以管理员身份运行的程序这两项才能完全生效。不用管理员也能用，只是这两项效果会打折扣。
@@ -317,6 +322,7 @@ docs/images/        这个 README 用到的图标、横幅和截图
 - **不修改驱动和游戏文件**。会做的系统改动只有：电源计划（游戏结束后自动恢复）、Windows 图形设置里的“高性能显卡”记录（可在设置里撤销）、清理内存 / DNS 缓存，以及（如果你打开）关闭清单里的程序、删除 24 小时前的临时文件。
 - PowerShell 脚本通过标准输入传给 `powershell -Command -`，不写临时 .ps1、不用 `-ExecutionPolicy Bypass`。
 - 第一次打开会弹出说明，每一项都能在设置里关掉。
+- 详细内容：[隐私政策](docs/PRIVACY.md#隐私政策)。
 
 ### 许可证
 

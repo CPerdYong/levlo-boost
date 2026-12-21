@@ -1,7 +1,12 @@
 // 系统命令工具：统一封装 execFile / PowerShell（UTF-8 输出，避免中文路径乱码）
 import { execFile, spawn } from 'child_process'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 
 export const isWin = process.platform === 'win32'
+// Microsoft Store 版（MSIX 包）：Electron 会把 process.windowsStore 设成 true
+export const inStore = isWin && !!process.windowsStore
 
 export function run(cmd, args = [], opts = {}) {
   return new Promise((resolve) => {
@@ -91,4 +96,36 @@ export async function isAdmin() {
   )
   adminCache = /true/i.test(r.stdout)
   return adminCache
+}
+
+/**
+ * Store 版专用：让 Windows 资源管理器（在 Levlo 的 MSIX 容器外面）去打开程序。
+ * 这样游戏和重新打开的后台程序不会算进 Levlo 的包里：Levlo 更新或卸载时不会被一起关掉，
+ * 反作弊程序看到的也是普通启动。参数和工作文件夹放进一个临时快捷方式（.lnk），再让资源管理器打开它；
+ * 需要管理员的游戏照常弹出 UAC。成功交给资源管理器就返回 true（资源管理器本身不回报结果）。
+ */
+export async function openOutside({ file, args = '', cwd = '' }) {
+  if (!isWin || !file) return false
+  const dir = path.join(os.tmpdir(), 'Levlo Boost')
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    // 清掉之前留下的快捷方式（超过 10 分钟的）
+    for (const f of fs.readdirSync(dir)) {
+      if (!/^open-\d+\.lnk$/.test(f)) continue
+      const p = path.join(dir, f)
+      if (Date.now() - fs.statSync(p).mtimeMs > 10 * 60 * 1000) fs.rmSync(p, { force: true })
+    }
+  } catch {}
+  const lnk = path.join(dir, `open-${Date.now()}.lnk`)
+  const r = await ps(
+    `$a=${psValue({ lnk, file, args, cwd })};` +
+      `$s=(New-Object -ComObject WScript.Shell).CreateShortcut($a.lnk);` +
+      `$s.TargetPath=$a.file;` +
+      `if($a.args){ $s.Arguments=$a.args };` +
+      `if($a.cwd -and (Test-Path -LiteralPath $a.cwd)){ $s.WorkingDirectory=$a.cwd } else { $s.WorkingDirectory=(Split-Path -Parent $a.file) };` +
+      `$s.Save();if(Test-Path -LiteralPath $a.lnk){ 'ok' }`
+  )
+  if (!/ok/.test(r.stdout)) return false
+  await run('explorer.exe', [lnk], { timeout: 8000 })
+  return true
 }
