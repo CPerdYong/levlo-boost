@@ -2,6 +2,7 @@
 
 Copy these into Partner Center (Apps and games → Levlo Boost → Start submission).
 Store ID: **9N91J66B69HN** · Package identity: `Levlo.LevloBoost`, publisher `Levlo`.
+These are the texts submitted with 0.6.3 on 30 December 2026.
 
 The package says it supports **English (en-US), Chinese Simplified (zh-CN) and Malay (ms-MY)**, so Partner Center asks for one listing per language. The texts are below. Screenshots are in `dist/store-listing/` (1920×1080, five per language). Upload them in order 1–5; the first one is the one people see first.
 
@@ -16,10 +17,9 @@ The package says it supports **English (en-US), Chinese Simplified (zh-CN) and M
 
 ## 2. Properties
 
-- Category: **Games**, genre **Other** (the first review, policy 10.1.21, asked for a game category).
-  If the category list on this product has no *Games*, create a new product of type **Game** instead
-  (Apps and games → New product → Game), reserve the name there, and put its package identity in `package.json` → `build.appx`.
-- Game features and display modes that appear after choosing Games: leave unticked
+- Category: **Utilities + tools**, second category **Entertainment**.
+  This product is an *app* in Partner Center, so it has no *Games* category. The first review (policy 10.1.21) asked for a new product in a game category; 0.6.3 is submitted as an app again, with a note to the reviewer that Levlo Boost has no gameplay (section 6).
+  If it is rejected for 10.1.21 again: create a new product of type **Game** (Apps and games → New product → Game) under a new name, and put its package identity in `package.json` → `build.appx`.
 - Privacy policy URL: `https://github.com/CPerdYong/levlo-boost/blob/main/docs/PRIVACY.md`
 - Website: `https://github.com/CPerdYong/levlo-boost`
 - Support contact info: `https://github.com/CPerdYong/levlo-boost/issues`
@@ -28,12 +28,11 @@ The package says it supports **English (en-US), Chinese Simplified (zh-CN) and M
 
 ## 3. Age ratings (IARC questionnaire)
 
-Keep the existing rating (it was made with **All Other App Types**, every answer **No**: no violence, no user chat or sharing, no location sharing, no purchases, no web browser, and Online Content **No**, because the only outside content is official cover art for games the user already has). Rating: everyone / 3+.
-If Partner Center asks to redo it after the change to Games, pick **Game** and again answer **No** to everything: Levlo Boost has no game content of its own.
+Pick **All Other App Types** and answer **No** to everything: no violence, no user chat or sharing, no location sharing, no purchases, no web browser, and Online Content **No**, because the only outside content is official cover art for games the user already has. Rating: everyone / 3+.
 
 ## 4. Packages
 
-Upload `dist/Levlo Boost 0.6.3 Store.appx` (made by `npm run build:store`). Device family: **Windows 10/11 Desktop** only. Remove the old 0.6.2 package from the submission.
+Upload `dist/Levlo Boost 0.6.3 Store.appx` (made by `npm run build:store`). Device family: **Windows 10/11 Desktop** only. Keep only the newest package in the submission.
 
 ## 5. Store listings
 
@@ -52,7 +51,8 @@ It gathers your games from Steam, Epic Games, HoYoPlay, Kuro Games and your desk
 
 • switches to a high-performance power plan
 • runs the game on your dedicated NVIDIA graphics card
-• frees up memory and clears the DNS cache
+• clears the DNS cache
+• trims background apps' memory on PCs with 8 GB of RAM or less (optional on others)
 • closes the background apps you choose (off until you turn it on)
 
 When you finish, it puts your power plan back and reopens the apps it closed.
@@ -65,11 +65,11 @@ Free and open source. No account, no ads, no tracking.
 Available in English, 中文 and Bahasa Melayu.
 
 **What's new in this version:**
-Version 0.6.2: automatic game categories (Gacha, RPG, Racing…), choose which screen a game opens on, DLSS and Frame Generation tips, a short tutorial for new users, a startup animation, and a security update to the latest Electron.
+Leave empty until the app has been published once.
 
 **Product features** (one per line):
 1. One library for Steam, Epic Games, HoYoPlay, Kuro Games and shortcuts
-2. Tunes your PC before every game and puts everything back afterwards
+2. Tunes your PC before every game, then restores your power plan and closed apps
 3. Runs games on your dedicated NVIDIA graphics card
 4. Live CPU, GPU, memory and temperature, plus an in-game overlay
 5. DLSS, Frame Generation and DirectX 12 options for supported games
@@ -109,7 +109,8 @@ Levlo Boost 是一款免费的 Windows 游戏启动器，每次开游戏前先�
 
 • 切换到高性能电源计划
 • 让游戏使用独立的 NVIDIA 显卡
-• 释放内存、清理 DNS 缓存
+• 清理 DNS 缓存
+• 内存 8 GB 或以下的电脑，会压缩后台程序的内存（其他电脑可以自己开启）
 • 关闭你选定的后台程序（默认关闭，需要自己开启）
 
 玩完后，它会还原电源计划，并重新打开之前关掉的程序。
@@ -122,11 +123,11 @@ Levlo Boost 会检测你的电脑并自动选好合适的设置。支持的游�
 支持 English、中文 和 Bahasa Melayu。
 
 **此版本新增内容：**
-0.6.2 版：自动给游戏分类（抽卡、角色扮演、竞速……）、选择游戏在哪个屏幕打开、DLSS 和帧生成提示、新手教程、启动动画，并升级到最新的 Electron 安全版本。
+第一次上架前留空。
 
 **产品功能：**
 1. Steam、Epic Games、HoYoPlay、库洛游戏和快捷方式，一个游戏库全部搞定
-2. 每次开游戏前优化电脑，玩完后全部还原
+2. 每次开游戏前优化电脑，玩完后还原电源计划并重新打开关掉的程序
 3. 让游戏使用独立的 NVIDIA 显卡
 4. 实时 CPU、GPU、内存和温度，还有游戏内悬浮窗
 5. 支持的游戏可设置 DLSS、帧生成和 DirectX 12
@@ -166,7 +167,8 @@ Ia mengumpulkan permainan anda daripada Steam, Epic Games, HoYoPlay, Kuro Games 
 
 • menukar ke pelan kuasa berprestasi tinggi
 • menjalankan permainan pada kad grafik NVIDIA khusus anda
-• mengosongkan memori dan cache DNS
+• mengosongkan cache DNS
+• memampatkan memori aplikasi latar belakang pada PC dengan RAM 8 GB atau kurang (pilihan pada PC lain)
 • menutup aplikasi latar belakang yang anda pilih (dimatikan sehingga anda menghidupkannya)
 
 Selepas selesai, ia memulihkan pelan kuasa anda dan membuka semula aplikasi yang ditutup.
@@ -179,11 +181,11 @@ Percuma dan sumber terbuka. Tiada akaun, tiada iklan, tiada penjejakan.
 Tersedia dalam English, 中文 dan Bahasa Melayu.
 
 **Apa yang baharu dalam versi ini:**
-Versi 0.6.2: kategori permainan automatik (Gacha, RPG, Lumba…), pilih skrin untuk membuka permainan, petua DLSS dan Frame Generation, tutorial ringkas untuk pengguna baharu, animasi permulaan, dan kemas kini keselamatan ke Electron terkini.
+Biarkan kosong sehingga aplikasi ini diterbitkan buat kali pertama.
 
 **Ciri produk:**
 1. Satu pustaka untuk Steam, Epic Games, HoYoPlay, Kuro Games dan pintasan
-2. Menala PC sebelum setiap permainan dan memulihkan semuanya selepas itu
+2. Menala PC sebelum setiap permainan, kemudian memulihkan pelan kuasa dan aplikasi yang ditutup
 3. Menjalankan permainan pada kad grafik NVIDIA khusus anda
 4. CPU, GPU, memori dan suhu secara langsung, serta tindanan dalam permainan
 5. Pilihan DLSS, Frame Generation dan DirectX 12 untuk permainan yang disokong
@@ -200,7 +202,7 @@ Versi 0.6.2: kategori permainan automatik (Gacha, RPG, Lumba…), pilih skrin un
 4. `ms-4-options.png` — Pilih skrin untuk setiap permainan
 5. `ms-5-settings.png` — Ditetapkan untuk PC anda secara automatik
 
-**Istilah carian:** pelancar permainan · penggalak permainan · FPS · pengoptimum PC · prestasi permainan · pustaka permainan · DLSS
+**Istilah carian:** pelancar permainan · penggalak permainan · FPS · pengoptimum PC · prestasi permainan · DLSS
 
 **Maklumat hak cipta dan tanda dagangan:** © 2026 Levlo. Dikeluarkan di bawah Lesen MIT.
 
@@ -215,11 +217,11 @@ The package only asks for one restricted capability now: **runFullTrust**. (unvi
 **Submission options → Restricted capabilities → runFullTrust:**
 
 ```
-Levlo Boost is a Win32 desktop app (Electron) packaged as MSIX, so it needs full trust to run. It is a game launcher: it finds installed games from Steam, Epic, HoYoPlay, Kuro Games and desktop shortcuts and starts them through Explorer. Before a game it switches the power plan (powercfg), frees memory, clears the DNS cache and, if the user turns it on, closes chosen apps, then restores everything. It reads CPU/GPU stats (WMI, nvidia-smi). No personal data is collected.
+Levlo Boost is a Win32 desktop app (Electron) packaged as MSIX, so it needs full trust to run. It is a utility that finds installed games (Steam, Epic, HoYoPlay, Kuro Games, desktop shortcuts) and opens them by link or shortcut. Before a game it switches the power plan, clears the DNS cache and sets that game's GPU preference (as in Settings > Display > Graphics) with reg.exe outside the package. It can close chosen apps and trim background memory. It reads CPU/GPU stats (WMI, nvidia-smi).
 ```
 
 **Supplemental info → Additional Testing Information → Description** (not on the Submission options page):
 
 ```
-Changes since the last review: the category is now Games (genre Other), as asked under 10.1.21, and the unvirtualizedResources capability is removed. To test: no account needed. Install any Steam or Epic game (or click + and add any .exe), select it and press Play. A welcome screen explains each change first; each can be turned off in Settings > Before launch. Website: https://github.com/CPerdYong/levlo-boost Support: https://github.com/CPerdYong/levlo-boost/issues
+Levlo Boost is a utility, not a game: it has no gameplay, points, levels or rewards (the segmented bar is a progress bar and 'Level up your setup' is only a slogan). It lists games the user already installed and opens them, like a folder of shortcuts, after tuning Windows settings. That is why it is submitted as an app (Utilities + tools). If a specific feature still counts as game functionality under 10.1.21, please tell us which one. Since the last review, the unvirtualizedResources capability is removed (10.6.3). The per-app graphics preference is written by reg.exe started outside the package; it can be turned off or undone in Settings. To test: no account needed. Install any Steam or Epic game (or click + and add any .exe), select it and press Play. A welcome screen explains each change first; each can be turned off in Settings > Before launch. Website: https://github.com/CPerdYong/levlo-boost Support: https://github.com/CPerdYong/levlo-boost/issues
 ```
