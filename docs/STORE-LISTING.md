@@ -16,7 +16,10 @@ The package says it supports **English (en-US), Chinese Simplified (zh-CN) and M
 
 ## 2. Properties
 
-- Category: **Utilities & tools**
+- Category: **Games**, genre **Other** (the first review, policy 10.1.21, asked for a game category).
+  If the category list on this product has no *Games*, create a new product of type **Game** instead
+  (Apps and games → New product → Game), reserve the name there, and put its package identity in `package.json` → `build.appx`.
+- Game features and display modes that appear after choosing Games: leave unticked
 - Privacy policy URL: `https://github.com/CPerdYong/levlo-boost/blob/main/docs/PRIVACY.md`
 - Website: `https://github.com/CPerdYong/levlo-boost`
 - Support contact info: `https://github.com/CPerdYong/levlo-boost/issues`
@@ -25,11 +28,12 @@ The package says it supports **English (en-US), Chinese Simplified (zh-CN) and M
 
 ## 3. Age ratings (IARC questionnaire)
 
-Pick **Utility, productivity, communication or other**, then answer **No** to every question (no violence, no user chat or sharing with others, no location sharing, no purchases, no web browser). Expected rating: everyone / 3+.
+Keep the existing rating (it was made with **All Other App Types**, every answer **No**: no violence, no user chat or sharing, no location sharing, no purchases, no web browser, and Online Content **No**, because the only outside content is official cover art for games the user already has). Rating: everyone / 3+.
+If Partner Center asks to redo it after the change to Games, pick **Game** and again answer **No** to everything: Levlo Boost has no game content of its own.
 
 ## 4. Packages
 
-Upload `dist/Levlo Boost 0.6.2 Store.appx` (made by `npm run build:store`). Device family: **Windows 10/11 Desktop** only.
+Upload `dist/Levlo Boost 0.6.3 Store.appx` (made by `npm run build:store`). Device family: **Windows 10/11 Desktop** only. Remove the old 0.6.2 package from the submission.
 
 ## 5. Store listings
 
@@ -204,18 +208,18 @@ Versi 0.6.2: kategori permainan automatik (Gacha, RPG, Lumba…), pilih skrin un
 
 ---
 
-## 6. Submission options → Notes for certification
+## 6. Submission options and Additional Testing Information
 
-Paste this. Partner Center also asks why the app needs each restricted capability; use the matching paragraph.
+The package only asks for one restricted capability now: **runFullTrust**. (unvirtualizedResources was denied in the first review and is removed: games and the per-app graphics setting are handled outside the package instead.) Each box takes 500 characters at most.
+
+**Submission options → Restricted capabilities → runFullTrust:**
 
 ```
-No account or sign-in is needed. To test: install any game from Steam or Epic Games (or click + in Levlo Boost and add any .exe), select it and press Play. Levlo Boost switches the power plan, frees memory and sets the graphics card for that game, then starts it. Closing other apps is off by default (Settings > Before launch). Source code: https://github.com/CPerdYong/levlo-boost
+Levlo Boost is a Win32 desktop app (Electron) packaged as MSIX, so it needs full trust to run. It is a game launcher: it finds installed games from Steam, Epic, HoYoPlay, Kuro Games and desktop shortcuts and starts them through Explorer. Before a game it switches the power plan (powercfg), frees memory, clears the DNS cache and, if the user turns it on, closes chosen apps, then restores everything. It reads CPU/GPU stats (WMI, nvidia-smi). No personal data is collected.
+```
 
-runFullTrust: Levlo Boost is a desktop app (Electron / Win32).
+**Supplemental info → Additional Testing Information → Description** (not on the Submission options page):
 
-unvirtualizedResources: Levlo Boost is a game launcher. It changes settings that Windows and the games themselves must read, so they cannot be redirected into a private copy for the package:
-1. The Windows per-app graphics preference (HKCU\Software\Microsoft\DirectX\UserGpuPreferences), so a game runs on the dedicated GPU. This is the same setting as Settings > System > Display > Graphics, and users can undo it in Levlo Boost.
-2. A game's own graphics options (DirectX 12, DLSS) and the monitor it opens on, stored by the game under HKCU\Software\<publisher>\<game>, only when the user picks them.
-3. Its own settings in %APPDATA%\Levlo Boost, shared with the open-source installer version.
-No other locations are written. Games are started through Explorer, so they run outside the package container.
+```
+Changes since the last review: the category is now Games (genre Other), as asked under 10.1.21, and the unvirtualizedResources capability is removed. To test: no account needed. Install any Steam or Epic game (or click + and add any .exe), select it and press Play. A welcome screen explains each change first; each can be turned off in Settings > Before launch. Website: https://github.com/CPerdYong/levlo-boost Support: https://github.com/CPerdYong/levlo-boost/issues
 ```

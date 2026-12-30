@@ -3,7 +3,7 @@
 import fsp from 'fs/promises'
 import os from 'os'
 import path from 'path'
-import { run, ps, psValue, isWin, sleep, isAdmin, inStore, openOutside } from './sys.js'
+import { run, ps, psValue, isWin, sleep, isAdmin, inStore, openOutside, regImportOutside } from './sys.js'
 import { stateStore } from './store.js'
 
 const HIGH_PERF = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
@@ -392,9 +392,69 @@ function trackedGpu() {
   return Array.isArray(list) ? list : []
 }
 
-export async function setGpuPreference(exePaths) {
+/** 记下 Levlo 改过的程序和原来的值，“撤销显卡设置”时用 */
+function recordGpuAdded(changed) {
+  if (!changed.length) return
+  stateStore.update((d) => {
+    const list = Array.isArray(d.gpuAdded) ? d.gpuAdded : []
+    const have = new Set(list.map((e) => e.path.toLowerCase()))
+    for (const c of changed) if (!have.has(c.path.toLowerCase())) list.push(c)
+    d.gpuAdded = list
+  })
+}
+
+/** 加上 GpuPreference=2;（和下面 PowerShell 里的写法一样：已有 GpuPreference=N; 就替换，没有就接在后面） */
+export const withHighGpu = (cur) =>
+  /GpuPreference=\d;/.test(cur) ? cur.replace(/GpuPreference=\d;/g, GPU_HIGH) : (cur.replace(/;+$/, '') + ';' + GPU_HIGH).replace(/^;+/, '')
+
+/** 这些程序现在的显卡设置：Map(小写路径 → 值)，没有设置就是 '' */
+async function readGpuValues(paths) {
+  const r = await ps(
+    `$rk=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('${GPU_KEY}');` +
+      `foreach($p in ${psValue(paths)}){ $v=''; if($rk){ $v=[string]$rk.GetValue($p) }; "$v\`t$p" };if($rk){ $rk.Close() }`
+  )
+  const out = new Map()
+  for (const l of r.stdout.split(/\r?\n/)) {
+    const i = l.indexOf('\t')
+    if (i < 0) continue
+    out.set(l.slice(i + 1).trim().toLowerCase(), l.slice(0, i).trim())
+  }
+  return out
+}
+
+/** Store 版：reg.exe 在容器外面写，写完要一会儿。最多等 waitMs，返回已经变成想要的值的那些 */
+async function waitGpuValues(want, waitMs = 6000) {
+  const until = Date.now() + waitMs
+  for (;;) {
+    const now = await readGpuValues(want.map((w) => w.name))
+    const done = want.filter((w) => (now.get(w.name.toLowerCase()) || '') === (w.data ?? ''))
+    if (done.length === want.length || Date.now() >= until) return done
+    await sleep(400)
+  }
+}
+
+/** Store 版的 setGpuPreference：先读出原来的值，算好新值，交给容器外的 reg.exe 写，再读一次确认 */
+async function setGpuPreferenceStore(paths, waitMs) {
+  const cur = await readGpuValues(paths)
+  const want = []
+  for (const p of paths) {
+    const c = cur.get(p.toLowerCase()) || ''
+    const n = withHighGpu(c)
+    if (n !== c) want.push({ name: p, data: n, prev: c || null })
+  }
+  if (want.length) {
+    if (!(await regImportOutside(GPU_KEY, want))) return { status: 'fail', detail: msg('opt.gpu.fail') }
+    const done = await waitGpuValues(want, waitMs)
+    recordGpuAdded(done.map((w) => ({ path: w.name, prev: w.prev })))
+    if (!done.length) return { status: 'fail', detail: msg('opt.gpu.fail') }
+  }
+  return { status: 'done', detail: msg('opt.gpu.done', { n: paths.length }) }
+}
+
+export async function setGpuPreference(exePaths, { waitMs } = {}) {
   const paths = [...new Set((exePaths || []).filter(Boolean))]
   if (!paths.length) return { status: 'skip', detail: msg('opt.gpu.noExe') }
+  if (inStore) return setGpuPreferenceStore(paths, waitMs)
   // 用 .NET 的注册表接口：路径里的 [ ] 不会被当成通配符。
   // Windows 11 把多个设置写在同一个值里（如 "SwapEffectUpgradeEnable=1;GpuPreference=1;"），只改 GpuPreference 那一段。
   const r = await ps(
@@ -407,14 +467,7 @@ export async function setGpuPreference(exePaths) {
   const out = r.stdout.split(/\r?\n/).map((l) => l.split('\t'))
   const n = Number(out.find((x) => x[0] === 'COUNT')?.[1]) || 0
   const changed = out.filter((x) => x[0] === 'SET' && x[2]).map((x) => ({ path: x.slice(2).join('\t').trim(), prev: x[1] || null }))
-  if (changed.length) {
-    stateStore.update((d) => {
-      const list = Array.isArray(d.gpuAdded) ? d.gpuAdded : []
-      const have = new Set(list.map((e) => e.path.toLowerCase()))
-      for (const c of changed) if (!have.has(c.path.toLowerCase())) list.push(c)
-      d.gpuAdded = list
-    })
-  }
+  recordGpuAdded(changed)
   return { status: n ? 'done' : 'fail', detail: n ? msg('opt.gpu.done', { n }) : msg('opt.gpu.fail') }
 }
 
@@ -447,8 +500,33 @@ export async function listGpuEntries(libraryExes = []) {
 }
 
 /** 撤销：改回原来的值；原来没有就只去掉 GpuPreference=2;（保留 Windows 的其他设置），并清空记录 */
-export async function undoGpuPreference(entries) {
+/** Store 版的撤销：算好每个程序要改回的值（或删掉），交给容器外的 reg.exe，再读一次确认 */
+async function undoGpuStore(entries, waitMs) {
+  const cur = await readGpuValues(entries.map((e) => e.path))
+  const want = []
+  for (const e of entries) {
+    const v = cur.get(e.path.toLowerCase()) || ''
+    if (!hasHigh(v)) continue
+    if (e.prev) want.push({ name: e.path, data: String(e.prev) })
+    else {
+      const rest = v.replace(/GpuPreference=2;/g, '')
+      want.push({ name: e.path, data: rest.replace(/^;+|;+$/g, '') ? rest : null })
+    }
+  }
+  if (!want.length || !(await regImportOutside(GPU_KEY, want))) return 0
+  return (await waitGpuValues(want, waitMs)).length
+}
+
+export async function undoGpuPreference(entries, { waitMs } = {}) {
   if (!isWin || !entries?.length) return 0
+  if (inStore) {
+    const n = await undoGpuStore(entries, waitMs)
+    const done = new Set(entries.map((e) => e.path.toLowerCase()))
+    stateStore.update((d) => {
+      d.gpuAdded = (Array.isArray(d.gpuAdded) ? d.gpuAdded : []).filter((e) => !done.has(e.path.toLowerCase()))
+    })
+    return n
+  }
   const r = await ps(
     `$rk=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('${GPU_KEY}',$true);$n=0;` +
       `if($rk){ foreach($e in ${psValue(entries)}){ $v=[string]$rk.GetValue($e.path); if($v -match '(^|;)GpuPreference=2;'){` +
@@ -473,7 +551,8 @@ export async function optimize(game, settings, onStep, hooks = {}) {
     { key: 'kill', on: o.killBackground, fn: () => killBackground(settings, game) },
     { key: 'power', on: o.powerPlan, fn: () => boostPower(hooks.onRestore, { onBattery: !!hooks.onBattery }) },
     { key: 'memory', on: o.memory || o.trimApps, fn: () => freeMemory(settings, game) },
-    { key: 'temp', on: o.cleanTemp, fn: tempStep },
+    // Store 版不清理临时文件：MSIX 包里删 AppData 的文件，可能只是在包自己的视图里删掉，真正的文件还在
+    { key: 'temp', on: o.cleanTemp && !inStore, fn: tempStep },
     { key: 'dns', on: o.flushDns, fn: flushDns },
     { key: 'gpu', on: o.nvidiaGpu, fn: () => setGpuPreference(game.exePaths) }
   ]

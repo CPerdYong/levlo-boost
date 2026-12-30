@@ -10,7 +10,7 @@ Nothing. Levlo has no account, no analytics, no ads and no tracking, and it neve
 
 ## What stays on your PC
 
-To work, Levlo reads and keeps these on your own PC only, in `%APPDATA%\Levlo Boost`:
+To work, Levlo reads and keeps these on your own PC only, in `%APPDATA%\Levlo Boost` (the Microsoft Store version uses its own private copy, `%APPDATA%\Levlo Boost Store`, which Windows removes when you uninstall it):
 
 - the games it finds (from Steam, Epic, HoYoPlay, Kuro Games and your shortcuts) and the covers you choose
 - your settings, play times and the last session's numbers (CPU, GPU, memory, temperature)
@@ -49,7 +49,7 @@ Levlo Boost 是 Levlo 制作的免费开源 Windows 游戏启动器。本政策�
 
 **Levlo 收集什么：** 什么都不收集。没有账号、没有统计分析、没有广告、没有追踪，也不会把你或你电脑的任何资料发给 Levlo 或其他人。
 
-**留在你电脑里的资料：** 为了正常运作，Levlo 只在你自己的电脑上（`%APPDATA%\Levlo Boost`）保存：找到的游戏和你选的封面、设置、游玩时间和上一次的数据（CPU、GPU、内存、温度），以及它关掉了哪些后台程序（游戏结束后重新打开）。游戏运行时读取的 CPU、GPU、内存和正在运行的程序，只用来显示给你看和优化电脑。删除这个文件夹就会全部清除。
+**留在你电脑里的资料：** 为了正常运作，Levlo 只在你自己的电脑上（`%APPDATA%\Levlo Boost`；Microsoft Store 版用它自己的私有副本 `%APPDATA%\Levlo Boost Store`，卸载时 Windows 会一起删掉）保存：找到的游戏和你选的封面、设置、游玩时间和上一次的数据（CPU、GPU、内存、温度），以及它关掉了哪些后台程序（游戏结束后重新打开）。游戏运行时读取的 CPU、GPU、内存和正在运行的程序，只用来显示给你看和优化电脑。删除这个文件夹就会全部清除。
 
 **Levlo 什么时候联网：** 只有两种情况，而且都不带个人资料：
 - 从 Steam 的图片服务器（`steamstatic.com`）载入游戏封面，用的是游戏的 Steam 编号。

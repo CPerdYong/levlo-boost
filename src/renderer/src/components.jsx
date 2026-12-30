@@ -782,13 +782,21 @@ export function LanguagePicker({ value, onChange }) {
 /** 第一次打开时说明 Levlo Boost 会对电脑做什么 */
 export function Welcome({ language, onLanguage, onDone, onSettings }) {
   const t = useT()
+  const [store, setStore] = useState(false)
+  useEffect(() => {
+    api.sys
+      .info()
+      .then((i) => setStore(!!i?.store))
+      .catch(() => {})
+  }, [])
   const items = [
     ['step.power', 'welcome.power', true],
     ['step.memory', 'welcome.memory', true],
     ['step.dns', 'welcome.dns', true],
     ['step.gpu', 'welcome.gpu', true],
     ['step.kill', 'welcome.kill', false],
-    ['step.temp', 'welcome.temp', false]
+    // Microsoft Store 版不清理临时文件
+    ...(store ? [] : [['step.temp', 'welcome.temp', false]])
   ]
   return (
     <Modal title={t('welcome.title')} onClose={onDone} wide>

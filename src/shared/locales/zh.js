@@ -232,7 +232,7 @@ export default {
   'admin.no': '当前不是管理员模式',
   'admin.yesDesc': '所有优化项都能完整生效。',
   'admin.noDesc': '大部分优化照常可用。',
-  'admin.storeNote': 'Microsoft Store 版一直以普通权限运行。少数需要管理员权限的功能，请用 GitHub 上的安装版。',
+  'admin.storeNote': 'Microsoft Store 版一直以普通权限运行，所以少数需要管理员权限的功能（例如清空待机内存）会跳过。',
   'admin.btn': '以管理员身份重启',
   'admin.btnHint': '可以额外清空待机内存、关闭以管理员身份运行的程序。Windows 会先询问是否允许。',
   'admin.devOnly': '开发模式下不可用，请用安装后的版本',

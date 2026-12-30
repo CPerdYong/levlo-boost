@@ -3,20 +3,20 @@
   Microsoft Store package manifest for Levlo Boost (used by: npm run build:store).
   electron-builder fills in the ${...} values from package.json "build.appx".
 
-  Why the virtualization is turned off (needs the unvirtualizedResources capability):
-  Levlo changes settings that Windows and the games themselves must see, so they cannot be
-  redirected into a private copy for the package:
-    - HKCU\Software\Microsoft\DirectX\UserGpuPreferences (run a game on the NVIDIA card)
-    - each game's own graphics and screen settings under HKCU\Software\<publisher>\<game>
-    - %APPDATA%\Levlo Boost, shared with the installer version from GitHub
+  Normal MSIX file and registry virtualization stays on.
+  The few things Windows itself must see are done outside the package instead
+  (src/main/sys.js: openOutside, regImportOutside):
+    - games and reopened apps are started by Explorer through a shortcut in C:\ProgramData\Levlo Boost
+    - the per-app graphics setting (HKCU\Software\Microsoft\DirectX\UserGpuPreferences)
+      is written by reg.exe, started the same way
+  Levlo's own settings live in %APPDATA%\Levlo Boost Store (the package's private copy).
 -->
 <Package
    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-   IgnorableNamespaces="uap desktop desktop6 rescap">
+   IgnorableNamespaces="uap desktop rescap">
   <Identity Name="${identityName}"
     ProcessorArchitecture="${arch}"
     Publisher="${publisher}"
@@ -26,8 +26,6 @@
     <PublisherDisplayName>${publisherDisplayName}</PublisherDisplayName>
     <Description>${description}</Description>
     <Logo>${logo}</Logo>
-    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>
   <Resources>
     ${resourceLanguages}
@@ -37,7 +35,6 @@
   </Dependencies>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
   <Applications>
     <Application Id="${applicationId}" Executable="${executable}" EntryPoint="Windows.FullTrustApplication">

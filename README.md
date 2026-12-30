@@ -148,7 +148,7 @@ src/renderer/       React interface (App.jsx / Settings.jsx / components.jsx / m
 docs/images/        icon, banner and screenshots used in this README
 ```
 
-Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and `state.json` for crash protection, the GPU-setting record and the last PC scan). Upgrading from Levlo Play or FlowPlay moves your library and settings over the first time it opens.
+Data is stored in `%APPDATA%\Levlo Boost\` (`settings.json`, `library.json`, and `state.json` for crash protection, the GPU-setting record and the last PC scan). The Microsoft Store version keeps its own copy in `%APPDATA%\Levlo Boost Store\` and copies your library and settings from the GitHub version the first time it opens. Upgrading from Levlo Play or FlowPlay moves your library and settings over the first time it opens.
 
 ### Adding more known games
 
@@ -310,7 +310,7 @@ src/renderer/       React 界面（App.jsx / Settings.jsx / components.jsx / met
 docs/images/        这个 README 用到的图标、横幅和截图
 ```
 
-数据保存在 `%APPDATA%\Levlo Boost\`（`settings.json`、`library.json`、`state.json`：崩溃保护、显卡设置记录和上次的电脑扫描结果）。从旧版 Levlo Play / FlowPlay 升级时，第一次打开会自动把游戏库和设置搬过来。
+数据保存在 `%APPDATA%\Levlo Boost\`（`settings.json`、`library.json`、`state.json`：崩溃保护、显卡设置记录和上次的电脑扫描结果）。Microsoft Store 版用自己的 `%APPDATA%\Levlo Boost Store\`，第一次打开时会从 GitHub 版复制游戏库和设置。从旧版 Levlo Play / FlowPlay 升级时，第一次打开会自动把游戏库和设置搬过来。
 
 ### 想加更多“已知游戏”
 

@@ -1,7 +1,6 @@
 // 系统命令工具：统一封装 execFile / PowerShell（UTF-8 输出，避免中文路径乱码）
 import { execFile, spawn } from 'child_process'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 
 export const isWin = process.platform === 'win32'
@@ -99,33 +98,83 @@ export async function isAdmin() {
 }
 
 /**
+ * Store 版：放给资源管理器打开的快捷方式和注册表文件的文件夹（C:\ProgramData\Levlo Boost）。
+ * 不能放在 AppData（包括 %TEMP%）：MSIX 会把包新写进 AppData 的文件藏到包自己的私有文件夹，
+ * 资源管理器在真正的位置找不到它们。AppData 以外、用户有权限写的地方不受影响。
+ */
+export function outsideDir() {
+  return path.join(process.env.ProgramData || process.env.ALLUSERSPROFILE || 'C:\\ProgramData', 'Levlo Boost')
+}
+
+const OUTSIDE_FILE = /^(open|reg)-\d+-\d+\.(lnk|reg)$/
+let outsideSeq = 0
+
+/** 建好文件夹，并清掉之前留下的（超过 10 分钟的）快捷方式和注册表文件 */
+function prepOutsideDir() {
+  const dir = outsideDir()
+  fs.mkdirSync(dir, { recursive: true })
+  for (const f of fs.readdirSync(dir)) {
+    if (!OUTSIDE_FILE.test(f)) continue
+    const p = path.join(dir, f)
+    try {
+      if (Date.now() - fs.statSync(p).mtimeMs > 10 * 60 * 1000) fs.rmSync(p, { force: true })
+    } catch {}
+  }
+  return dir
+}
+
+const outsideName = (kind, ext) => `${kind}-${Date.now()}-${++outsideSeq}.${ext}`
+
+/**
  * Store 版专用：让 Windows 资源管理器（在 Levlo 的 MSIX 容器外面）去打开程序。
  * 这样游戏和重新打开的后台程序不会算进 Levlo 的包里：Levlo 更新或卸载时不会被一起关掉，
- * 反作弊程序看到的也是普通启动。参数和工作文件夹放进一个临时快捷方式（.lnk），再让资源管理器打开它；
- * 需要管理员的游戏照常弹出 UAC。成功交给资源管理器就返回 true（资源管理器本身不回报结果）。
+ * 反作弊程序看到的也是普通启动。参数和工作文件夹放进一个快捷方式（.lnk），再让资源管理器打开它；
+ * 需要管理员的游戏照常弹出 UAC。minimized：窗口最小化启动（给 reg.exe 这种一闪而过的命令行程序用）。
+ * 成功交给资源管理器就返回 true（资源管理器本身不回报结果）。
  */
-export async function openOutside({ file, args = '', cwd = '' }) {
+export async function openOutside({ file, args = '', cwd = '', minimized = false }) {
   if (!isWin || !file) return false
-  const dir = path.join(os.tmpdir(), 'Levlo Boost')
+  let dir
   try {
-    fs.mkdirSync(dir, { recursive: true })
-    // 清掉之前留下的快捷方式（超过 10 分钟的）
-    for (const f of fs.readdirSync(dir)) {
-      if (!/^open-\d+\.lnk$/.test(f)) continue
-      const p = path.join(dir, f)
-      if (Date.now() - fs.statSync(p).mtimeMs > 10 * 60 * 1000) fs.rmSync(p, { force: true })
-    }
-  } catch {}
-  const lnk = path.join(dir, `open-${Date.now()}.lnk`)
+    dir = prepOutsideDir()
+  } catch {
+    return false
+  }
+  const lnk = path.join(dir, outsideName('open', 'lnk'))
   const r = await ps(
-    `$a=${psValue({ lnk, file, args, cwd })};` +
+    `$a=${psValue({ lnk, file, args, cwd, min: !!minimized })};` +
       `$s=(New-Object -ComObject WScript.Shell).CreateShortcut($a.lnk);` +
       `$s.TargetPath=$a.file;` +
       `if($a.args){ $s.Arguments=$a.args };` +
       `if($a.cwd -and (Test-Path -LiteralPath $a.cwd)){ $s.WorkingDirectory=$a.cwd } else { $s.WorkingDirectory=(Split-Path -Parent $a.file) };` +
+      `if($a.min){ $s.WindowStyle=7 };` +
       `$s.Save();if(Test-Path -LiteralPath $a.lnk){ 'ok' }`
   )
   if (!/ok/.test(r.stdout)) return false
   await run('explorer.exe', [lnk], { timeout: 8000 })
   return true
+}
+
+/** .reg 文件里字符串的写法：反斜杠和引号前面加反斜杠 */
+export const regText = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+/**
+ * Store 版专用：在容器外面改 HKEY_CURRENT_USER 下的值。
+ * 包里直接写 HKCU 会被 MSIX 写进包自己的私有副本，Windows 和游戏都读不到；
+ * 所以写一个 .reg 文件，让资源管理器（容器外）用 reg.exe import 导入。
+ * values：[{ name, data }]，data 为 null 表示删掉这个值。只是交出去，不等结果：调用的地方自己再读一次确认。
+ */
+export async function regImportOutside(key, values) {
+  if (!isWin || !values?.length) return false
+  let file
+  try {
+    file = path.join(prepOutsideDir(), outsideName('reg', 'reg'))
+    const lines = ['Windows Registry Editor Version 5.00', '', `[HKEY_CURRENT_USER\\${key}]`]
+    for (const v of values) lines.push(`"${regText(v.name)}"=${v.data == null ? '-' : `"${regText(v.data)}"`}`)
+    fs.writeFileSync(file, '\ufeff' + lines.join('\r\n') + '\r\n', 'utf16le')
+  } catch {
+    return false
+  }
+  const reg = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe')
+  return openOutside({ file: reg, args: `import "${file}"`, minimized: true })
 }

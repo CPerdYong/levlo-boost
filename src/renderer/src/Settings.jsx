@@ -382,7 +382,7 @@ export default function Settings({ games, onGamesChange, onRescan, scanning, onT
 
         <section className="card">
           <h2>{t('opt.title')}</h2>
-          {OPT_ROWS.map((k) => (
+          {OPT_ROWS.filter((k) => !(k === 'cleanTemp' && info?.store)).map((k) => (
             <label key={k} className={`switch-row ${k !== 'enabled' && !s.optimize.enabled ? 'dim' : ''}`}>
               <span>
                 {t(`opt.row.${k}`)}

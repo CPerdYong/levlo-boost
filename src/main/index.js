@@ -21,6 +21,10 @@ import { listDisplays, cleanScreen, findDisplay, unityMonitor, placeWindow } fro
 import { autoCategorize } from './autocat.js'
 import { scanSpecs, cachedSpecs, recommend, tune, releaseChanged, checks, onBatteryNow, displayNow } from './specs.js'
 
+// Microsoft Store 版用自己的数据文件夹：MSIX 会把包写进 AppData 的新文件放到包的私有位置，
+// 和 GitHub 安装版共用一个文件夹会变成一半真文件、一半私有副本。第一次打开时从安装版复制游戏库和设置（见 migrateOldData）。
+if (inStore) app.setPath('userData', path.join(app.getPath('appData'), 'Levlo Boost Store'))
+
 // 只允许运行一个 Levlo Boost：第二个实例立即退出（app.exit 不会再往下执行任何初始化，也不会多出一个托盘图标）
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.exit(0)
@@ -29,11 +33,13 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'levlo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ])
 
-// 从旧名字 Levlo Play / FlowPlay 升级：第一次打开时把游戏库和设置搬过来（先找最新的）
+// 从旧名字 Levlo Play / FlowPlay 升级：第一次打开时把游戏库和设置搬过来（先找最新的）。
+// Store 版还会先从 GitHub 安装版（Levlo Boost）复制。
+const OLD_DATA = ['Levlo Play', 'levlo-play', 'FlowPlay', 'flowplay']
 function migrateOldData() {
   try {
     const dest = app.getPath('userData')
-    for (const old of ['Levlo Play', 'levlo-play', 'FlowPlay', 'flowplay']) {
+    for (const old of inStore ? ['Levlo Boost', ...OLD_DATA] : OLD_DATA) {
       const src = path.join(app.getPath('appData'), old)
       if (!fs.existsSync(src) || path.resolve(src) === path.resolve(dest)) continue
       fs.mkdirSync(dest, { recursive: true })
